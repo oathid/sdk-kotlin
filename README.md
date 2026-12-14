@@ -194,6 +194,10 @@ sha256sum --check --ignore-missing checksums.txt
 The signatures are not in the public transparency log. Thus the command works also at a
 site without access to the internet.
 
+Each file of a release also has a PGP signature (`.asc`), as Maven Central requires. The
+public key is `deploy/release-signing-key.asc`, "OathID Release", with the fingerprint
+`4ECD 6009 1DBC 2602 F119 7D64 29A0 858C C817 D44C`.
+
 ## Development
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md). Build and test the SDK with JDK 17 and the

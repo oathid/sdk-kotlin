@@ -3,7 +3,9 @@
 #   1. Gives the next version from the Conventional Commits since the last tag
 #      (scripts/release/next-version.sh). No releasable commit: no release. Then
 #      it selects the signing mode (see "Signatures" below). An incorrect key
-#      stops the release before the tag.
+#      stops the release before the tag. If Maven Central is on, the PGP key of
+#      SIGNING_KEY must be the key of deploy/release-signing-key.asc, and
+#      SIGNING_PASSWORD must unlock it (scripts/release/pgp.sh key).
 #   2. Moves the fragments of changelog.d/ to the new version of CHANGELOG.md,
 #      commits "docs(changelog): release x.y.z", tags that commit and pushes the
 #      commit and the tag vX.Y.Z in one atomic push. The push uses SSH with the
@@ -15,17 +17,25 @@
 #      newer run releases.
 #   3. Builds the artifacts dev.oathid:oathid-core, oathid-android and
 #      oathid-android-testing of the version, with their POM, Gradle module,
-#      sources and javadoc files. Writes checksums.txt (SHA-256 of each file)
-#      and signs it with cosign.
+#      sources and javadoc files. If Maven Central is on, each file has a PGP
+#      signature, and the workflow examines each signature against
+#      deploy/release-signing-key.asc before it publishes a file. Writes
+#      checksums.txt (SHA-256 of each file) and signs it with cosign.
 #   4. Makes the GitHub release with the files, checksums.txt and, if the
 #      release is signed, checksums.txt.sig and cosign.pub. A 0.x release is a
-#      prerelease.
+#      prerelease, and its notes start with the note of decision D-9: CI tests
+#      the passkeys with a software authenticator only (issue #20).
 #   5. Publishes the artifacts to GitHub Packages (Maven,
 #      https://maven.pkg.github.com/oathid/sdk-kotlin).
 #   6. Publishes the artifacts to Maven Central through the Central Portal, only
 #      if the secrets MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, SIGNING_KEY
 #      and SIGNING_PASSWORD exist (decision D-4). Maven Central needs a PGP
 #      signature of each file: the files of steps 3 to 5 have it too then.
+#      The release mode is automatic (publishToMavenCentral(automaticRelease =
+#      true) in build.gradle.kts): the Central Portal publishes the deployment
+#      when its validation passes. A publication on Maven Central is permanent.
+#      This step is the last one: if Maven Central refuses the deployment, the
+#      GitHub release and GitHub Packages have the version.
 # The only commit of a release on main is the changelog commit. The tag is the
 # version: no other file in the repository has it.
 #
@@ -152,6 +162,13 @@ jobs:
             cp "$RUNNER_TEMP/cosign.pub" "$RUNNER_TEMP/assets/cosign.pub"
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
+      # Before the tag: Maven Central needs the PGP key of deploy/release-signing-key.asc.
+      - name: Signing key (PGP, only for Maven Central)
+        if: steps.version.outputs.version != '' && env.CENTRAL_ENABLED == 'true'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: scripts/release/pgp.sh key
       # With auto-merge, a burst of merges starts several runs on main. Only the
       # run of the newest commit releases. An older run writes "superseded" to the
       # step summary and ends with success, with no tag.
@@ -181,7 +198,20 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           scripts/release/changelog.sh release "$NUMBER" "$(date -u +%F)"
-          scripts/release/changelog.sh notes "$NUMBER" > "$RUNNER_TEMP/release-notes.md"
+          # Decision D-9 (record 0029, change of 2026-12-14): the notes of each 0.x release
+          # tell that no person tested the passkeys on a phone. Issue #20 removes the note.
+          case "$VERSION" in
+            v0.*)
+              {
+                echo "> **Developer preview.** CI tests the passkeys of this release with a software"
+                echo "> authenticator only. At this time, no person tested the passkeys on an Android phone"
+                echo "> ([#20](https://github.com/$GITHUB_REPOSITORY/issues/20))."
+                echo
+              } > "$RUNNER_TEMP/release-notes.md"
+              ;;
+            *) : > "$RUNNER_TEMP/release-notes.md" ;;
+          esac
+          scripts/release/changelog.sh notes "$NUMBER" >> "$RUNNER_TEMP/release-notes.md"
           # The release deletes the fragments in changelog.d/ (record 0026).
           git add -A CHANGELOG.md changelog.d
           git commit -s -m "docs(changelog): release $NUMBER"
@@ -279,6 +309,9 @@ jobs:
           find build/staging-repo -path "*/$NUMBER/*" -type f \( -name '*.aar' -o -name '*.jar' -o -name '*.pom' -o -name '*.module' -o -name '*.asc' \) \
             -exec cp {} "$RUNNER_TEMP/files/" \;
           ls -l "$RUNNER_TEMP/files"
+      - name: Examine the PGP signatures (only for Maven Central)
+        if: steps.push.outputs.release == 'true' && env.CENTRAL_ENABLED == 'true'
+        run: scripts/release/pgp.sh verify "$RUNNER_TEMP/files"
       - name: Write and sign checksums.txt
         if: steps.push.outputs.release == 'true'
         env:
@@ -332,4 +365,7 @@ jobs:
             echo "::notice::Maven Central is off: the secrets MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, SIGNING_KEY and SIGNING_PASSWORD do not exist (decision D-4)."
             exit 0
           fi
-          scripts/ci/gradle.sh publishToMavenCentral "-Poathid.version=$NUMBER"
+          if ! scripts/ci/gradle.sh publishToMavenCentral "-Poathid.version=$NUMBER"; then
+            echo "::error::Maven Central refused the deployment of $NUMBER, or its validation did not pass. The GitHub release and GitHub Packages have the version. Read the deployment at https://central.sonatype.com/publishing/deployments: the namespace dev.oathid must be verified, the user token must be valid, and each file needs a signature of the key in deploy/release-signing-key.asc. Then publish the version again with this command and the four secrets: ./gradlew publishToMavenCentral -Poathid.version=$NUMBER"
+            exit 1
+          fi

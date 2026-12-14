@@ -71,6 +71,8 @@ jobs:
         run: scripts/release/changelog.sh check "$BASE_SHA" "$HEAD_SHA"
       - name: Tests of the changelog script
         run: scripts/release/changelog_test.sh
+      - name: Tests of the PGP checks of the release
+        run: scripts/release/pgp_test.sh
       - name: No design documents
         run: git ls-files -z | xargs -0 scripts/hooks/no-design-docs.sh
 
