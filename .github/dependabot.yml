@@ -5,7 +5,9 @@
 # actions. A build or ci commit makes no release (record 0018) and needs no
 # changelog fragment (record 0026). A new version of a library that the
 # artifacts use changes the dependencies of the apps: change the type of the
-# commit to "fix(deps)" before the merge, and add a fragment.
+# commit to "fix(deps)" before the merge, and add a fragment. The dependency
+# verification stops each pull request of a Gradle dependency until a maintainer
+# runs scripts/verification.sh update on its branch (CONTRIBUTING.md).
 version: 2
 updates:
   - package-ecosystem: github-actions

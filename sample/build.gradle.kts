@@ -24,6 +24,8 @@ android {
         buildConfigField("String", "OATHID_ISSUER", "\"${providers.gradleProperty("oathid.sample.issuer").getOrElse("http://localhost:8000")}\"")
         buildConfigField("String", "OATHID_CLIENT_ID", "\"${providers.gradleProperty("oathid.sample.clientId").getOrElse("cli_sample")}\"")
         buildConfigField("String", "OATHID_REDIRECT_URI", "\"dev.oathid.sample:/oauth2/callback\"")
+        // The instrumented tests (issue #7) run against the test stack through adb reverse.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
@@ -47,4 +49,10 @@ dependencies {
     implementation(project(":oathid-android"))
     implementation(libs.androidx.activity)
     implementation(libs.androidx.lifecycle.runtime)
+
+    androidTestImplementation(project(":oathid-android-testing"))
+    androidTestImplementation(project(":test-support"))
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }
