@@ -12,10 +12,13 @@ import dev.oathid.SessionEndedException
 import dev.oathid.StartOptions
 import dev.oathid.Jwt
 import dev.oathid.testing.SoftwarePasskeyAuthenticator
+import dev.oathid.testsupport.HttpBrowser
 import dev.oathid.testsupport.Inbox
 import dev.oathid.testsupport.TestStack
 import dev.oathid.testsupport.Totp
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import org.testng.annotations.Test
 import kotlin.test.assertEquals
@@ -170,5 +173,34 @@ class E2eTest {
         val acr = Jwt.claims(oathid.session.accessToken())?.get("acr")?.jsonPrimitive?.content
         assertEquals("urn:oathid:aal2", acr)
         assertEquals("urn:oathid:aal2", oathid.session.current().acr)
+    }
+
+    @Test
+    fun `browser sign-in with a client of the Admin API`() = runBlocking {
+        val redirect = "dev.oathid.sample:/oauth2/callback"
+        val clientId = stack.addClient(redirect)
+        val oathid = OathID.builder(OathIDConfig(stack.issuer, clientId, redirectUri = redirect))
+            .httpClient(stack.httpClient).store(InMemorySecureStore()).locales { listOf("en") }.build()
+        val person = person()
+        val request = oathid.browser.start()
+        val callback = HttpBrowser(stack).authorize(request.url) { flowId, browser ->
+            var flow = browser.flow(flowId)
+            repeat(8) {
+                val result = flow["result"] as? JsonObject
+                if (result != null) return@authorize (result["redirect_to"] as JsonPrimitive).content
+                flow = when (val step = ((flow["step"] as JsonObject)["name"] as JsonPrimitive).content) {
+                    "identifier" -> browser.submit(flow, mapOf("identifier" to person.email, "method" to "email_code"))
+                    "code" -> browser.submit(flow, mapOf("code" to person.inbox.nextCode(), "action" to "submit"))
+                    "passkey_enroll" -> browser.submit(flow, mapOf("action" to "skip"))
+                    "consent" -> browser.submit(flow, mapOf("action" to "accept"))
+                    else -> fail("the test does not know the step $step")
+                }
+            }
+            fail("the browser flow did not end")
+        }
+        assertTrue(callback.startsWith("$redirect?"), callback)
+        oathid.browser.complete(callback)
+        assertTrue(oathid.session.isSignedIn())
+        assertEquals(person.email, oathid.session.current().identifiers.single().value)
     }
 }

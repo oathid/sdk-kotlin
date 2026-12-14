@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            The redirect of the browser sign-in in a Custom Tab. The app adds the intent
+            filter of its redirect URI, with android:exported="true" (README, "Browser
+            sign-in"). Auth Tab does not use this activity.
+        -->
+        <activity
+            android:name="dev.oathid.android.browser.RedirectActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+
+</manifest>
