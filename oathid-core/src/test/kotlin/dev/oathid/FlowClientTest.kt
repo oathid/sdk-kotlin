@@ -42,6 +42,20 @@ class FlowClientTest {
     }
 
     @Test
+    fun `a verification start has PKCE, and no state, nonce or scope`() = runBlocking {
+        TestServer().use { server ->
+            server.enqueue(201, flowJson(flowToken = "dG9rZW4"))
+            testOathID(server, locales = emptyList()).flows.start(FlowType.VERIFICATION)
+            val request = server.take()
+            assertEquals("application/json", request.headers["Accept"], "Accept is exactly application/json")
+            assertEquals("application/json", request.headers["Content-Type"])
+            val body = jsonObject(request.body!!.utf8())
+            assertEquals(setOf("type", "mode", "client_id", "code_challenge", "code_challenge_method"), body.keys)
+            assertEquals("verification", body.string("type"))
+        }
+    }
+
+    @Test
     fun `a flow continues after a restart of the app with the stored flow token`() = runBlocking {
         TestServer().use { server ->
             val store = InMemorySecureStore()
