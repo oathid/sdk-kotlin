@@ -147,6 +147,30 @@ jobs:
             */build/test-results/
           retention-days: 14
 
+  quickstart:
+    name: "Gate: quickstart on a clean runner"
+    needs: [commits, changes]
+    if: ${{ always() && needs.commits.result == 'success' && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The quickstart of README.md is the code of test/quickstart/
+        run: scripts/ci/quickstart-check.sh
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      # A clean runner: no Gradle cache, as for a new developer.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - name: Publish the artifacts of the commit to the local Maven repository
+        run: scripts/ci/gradle.sh publishToMavenLocal -Poathid.version=0.0.0-quickstart
+      - name: Build the quickstart app against these artifacts
+        run: scripts/ci/gradle.sh -p test/quickstart assembleDebug -Poathid.version=0.0.0-quickstart
+
   server-versions:
     name: Server releases of the end-to-end tests
     runs-on: ubuntu-24.04
