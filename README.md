@@ -92,8 +92,9 @@ suspend fun startSignIn(oathid: OathID): Flow =
 suspend fun submitEmail(oathid: OathID, flow: Flow, email: String): Flow =
     oathid.flows.submit(flow, mapOf("identifier" to email, "method" to "email_code"))
 
-suspend fun signInWithPasskey(oathid: OathID, flow: Flow): Flow =
-    oathid.flows.submitPasskey(flow, flow.node("passkey") as Node.Passkey)
+// Show the passkey button only if the step has a passkey node.
+suspend fun signInWithPasskey(oathid: OathID, flow: Flow): Flow? =
+    (flow.node("passkey") as? Node.Passkey)?.let { oathid.flows.submitPasskey(flow, it) }
 
 // 3. The step "code": send the code of the email. Show the messages of the nodes
 //    if the code is not correct (flow.hasErrors()).
