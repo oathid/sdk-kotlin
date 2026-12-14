@@ -102,6 +102,26 @@ public class TestStack(
         return response!!.jsonObject["id"]!!.jsonPrimitive.content
     }
 
+    /**
+     * Raises the thresholds of the risk engine for addresses: each test uses a new email
+     * address, and all tests come from one address. The checks of codes stay.
+     */
+    public fun relaxRiskPolicy() {
+        val path = "/admin/v1/tenants/${tenantId()}/risk-policy"
+        val get = Request.Builder().url("http://$host:$adminPort$path").header("Authorization", "Bearer $adminKey").build()
+        val (etag, policy) = plain.newCall(get).execute().use { it.header("ETag") to Json.parseToJsonElement(it.body.string()).jsonObject }
+        fun high(name: String) = name to JsonObject(
+            (policy[name] as JsonObject) + mapOf("delay_threshold" to JsonPrimitive(100_000), "block_threshold" to JsonPrimitive(200_000)),
+        )
+        val relaxed = JsonObject(policy - "updated_at" + high("ip_velocity") + high("ip_identifiers") + high("identifier_velocity"))
+        val put = Request.Builder().url("http://$host:$adminPort$path")
+            .header("Authorization", "Bearer $adminKey")
+            .header("If-Match", etag ?: "*")
+            .put(relaxed.toString().toByteArray().toRequestBody("application/json".toMediaType()))
+            .build()
+        plain.newCall(put).execute().use { check(it.code in 200..299) { "the risk policy gave ${it.code}: ${it.body.string()}" } }
+    }
+
     internal fun mailpit(path: String): JsonElement {
         val request = Request.Builder().url("http://$host:$mailpitPort$path").build()
         plain.newCall(request).execute().use { return Json.parseToJsonElement(it.body.string()) }

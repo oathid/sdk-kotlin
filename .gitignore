@@ -17,3 +17,6 @@ captures/
 
 # Design documents are never tracked in git (record 0012).
 .docs/
+/test/quickstart/build/
+/test/quickstart/.gradle/
+/test/quickstart/.kotlin/
