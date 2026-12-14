@@ -1,0 +1,113 @@
+# Contract sync (SDK plan, section 5.1). Each day, and on a manual run, the
+# workflow compares openapi/SOURCE with the latest release tag of oathid/oathid.
+# If the tag is newer, it copies the contract and the test vectors of that tag
+# (scripts/contract.sh sync) and opens a pull request. CI of the pull request
+# then shows if the SDK must change.
+#
+# The GitHub App "oathid-contract-sync-app" pushes the branch and opens the pull
+# request, because a pull request of GITHUB_TOKEN starts no CI. The repository
+# variable OATHID_APP_ID and the secret OATHID_APP_PRIVATE_KEY give the app.
+# If they do not exist, or if the app has no installation on this repository, the
+# workflow writes a notice and ends with success.
+
+name: Contract sync
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync the API contract of oathid/oathid
+    runs-on: ubuntu-24.04
+    steps:
+      - name: App credentials
+        id: app
+        env:
+          APP_ID: ${{ vars.OATHID_APP_ID }}
+          HAS_KEY: ${{ secrets.OATHID_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ -z "$APP_ID" ] || [ "$HAS_KEY" != true ]; then
+            echo "::notice::The variable OATHID_APP_ID or the secret OATHID_APP_PRIVATE_KEY does not exist. No contract sync."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      # MIT license. A failed token request (for example no installation of the app)
+      # gives a notice in the next step, not a failed run.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: token
+        if: steps.app.outputs.enabled == 'true'
+        continue-on-error: true
+        with:
+          app-id: ${{ vars.OATHID_APP_ID }}
+          private-key: ${{ secrets.OATHID_APP_PRIVATE_KEY }}
+      - name: Token result
+        id: ready
+        if: steps.app.outputs.enabled == 'true'
+        env:
+          OUTCOME: ${{ steps.token.outcome }}
+        run: |
+          if [ "$OUTCOME" != success ]; then
+            echo "::notice::The app of OATHID_APP_ID gave no token for this repository (for example, it has no installation here). No contract sync. Read the log of the token step."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          persist-credentials: false
+      - name: Copy the contract of the latest release
+        id: sync
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          tag=$(scripts/contract.sh latest)
+          current=$(sed -n 's/^tag: //p' openapi/SOURCE)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$tag" = "$current" ]; then
+            echo "openapi/SOURCE has the latest release $tag. No change." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          scripts/contract.sh sync "$tag"
+          if [ -z "$(git status --porcelain -- openapi)" ]; then
+            echo "The contract of $tag has no change for openapi/. No change." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      # The token is in this step only. The commit has the identity of the app bot
+      # and a DCO sign-off.
+      - name: Push the branch and open the pull request
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SLUG: ${{ steps.token.outputs.app-slug }}
+          TAG: ${{ steps.sync.outputs.tag }}
+        run: |
+          branch="contract/sync-$TAG"
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            echo "A pull request for $branch is open. No new pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bot="${SLUG}[bot]"
+          id=$(gh api "users/$bot" --jq .id)
+          git config user.name "$bot"
+          git config user.email "$id+$bot@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -A openapi
+          git commit -s -m "build(contract): copy the contract of oathid $TAG" \
+            -m "scripts/contract.sh sync $TAG copied api/openapi/ and api/vectors/ of the release $TAG of oathid/oathid."
+          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$branch"
+          body="The contract sync workflow copied the API contract and the test vectors of the release $TAG of oathid/oathid. If CI fails, the SDK must change for this contract: add the changes to this pull request."
+          gh pr create --base main --head "$branch" --title "build(contract): copy the contract of oathid $TAG" --body "$body"
+          echo "Opened a pull request for $TAG." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -33,6 +33,10 @@ This repository holds the SDK for Kotlin and Android only:
 
 The server and the API contract (`api/openapi/`) are in the repository `oathid/oathid`.
 A change of the API starts there. This repository then gets the new copy of the contract.
+The workflow "Contract sync" compares `openapi/SOURCE` with the latest release tag of
+`oathid/oathid` each day. If the tag is newer, the workflow opens a pull request with
+the new copy. A manual run of the workflow does the same. If CI of that pull request
+fails, add the changes of the SDK to the pull request.
 
 ## Development environment
 
