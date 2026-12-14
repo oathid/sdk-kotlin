@@ -4,6 +4,7 @@
 // adds it only to its test configurations, never to a release build.
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -31,8 +32,13 @@ java {
 kotlin {
     explicitApi()
     jvmToolchain(17)
+    // The apps compile the SDK with their own Kotlin: Kotlin 2.2 of the Android Gradle
+    // plugin 9 or a more recent version. Kotlin 2.2 reads the metadata of Kotlin 2.3.
+    coreLibrariesVersion = "2.3.0"
     compilerOptions {
         jvmTarget = JvmTarget.JVM_11
+        languageVersion = KotlinVersion.KOTLIN_2_3
+        apiVersion = KotlinVersion.KOTLIN_2_3
         allWarningsAsErrors = true
     }
 }
