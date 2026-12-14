@@ -22,7 +22,6 @@ import java.security.SecureRandom
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A software passkey authenticator for tests (decision D-9). It makes ES256 credentials
@@ -40,13 +39,16 @@ public class SoftwarePasskeyAuthenticator @JvmOverloads constructor(
 ) : PasskeyAuthenticator {
     private class Credential(val id: ByteArray, val rpId: String, val userHandle: ByteArray, val keys: KeyPair, var signCount: Int)
 
-    private val credentials = ConcurrentHashMap<String, Credential>()
+    /* The credentials in the sequence of their registration. The lock of the map protects them. */
+    private val credentials = java.util.Collections.synchronizedMap(LinkedHashMap<String, Credential>())
 
     /** The number of credentials of the authenticator. */
     public val size: Int get() = credentials.size
 
     /** Forgets all credentials, as a new device. */
-    public fun clear(): Unit = credentials.clear()
+    public fun clear() {
+        credentials.clear()
+    }
 
     override suspend fun create(optionsJson: String): String {
         val options = parse(optionsJson)
@@ -107,7 +109,7 @@ public class SoftwarePasskeyAuthenticator @JvmOverloads constructor(
         val rpId = options.string("rpId") ?: throw PasskeyException(PasskeyErrorCodes.FAILED)
         val allowed = (options["allowCredentials"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.string("id") }
         val credential = if (allowed.isEmpty()) {
-            credentials.values.lastOrNull { it.rpId == rpId }
+            synchronized(credentials) { credentials.values.lastOrNull { it.rpId == rpId } }
         } else {
             allowed.firstNotNullOfOrNull { id -> credentials[id]?.takeIf { it.rpId == rpId } }
         } ?: throw PasskeyException(PasskeyErrorCodes.NO_CREDENTIAL)

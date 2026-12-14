@@ -10,7 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.KeyStoreException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -23,7 +25,8 @@ import javax.crypto.spec.GCMParameterSpec
  * are in the `SharedPreferences` file [name] of the app. The key never leaves the
  * Keystore, and the Keystore does not put it in a backup. Thus a value from a restored
  * backup cannot be decrypted: [read] then removes it and returns null, and the SDK
- * reports a signed-out state.
+ * reports a signed-out state. A failure of the Keystore itself ([KeyStoreException])
+ * does not remove the value: [read] throws it.
  *
  * The SDK does not use `EncryptedSharedPreferences`: Google deprecated
  * `androidx.security:security-crypto`.
@@ -41,10 +44,13 @@ public class KeystoreSecureStore @JvmOverloads constructor(
             val stored = prefs.getString(key, null) ?: return@withContext null
             try {
                 decrypt(key, stored)
-            } catch (e: Exception) {
-                // A value of a different key, for example from a restored backup.
-                prefs.edit().remove(key).commit()
-                null
+            } catch (e: GeneralSecurityException) {
+                // AEADBadTagException and the other decrypt failures: a value of a
+                // different key, for example from a restored backup.
+                if (e is KeyStoreException) throw e
+                forget(key)
+            } catch (e: UnreadableValueException) {
+                forget(key)
             }
         }
     }
@@ -62,6 +68,14 @@ public class KeystoreSecureStore @JvmOverloads constructor(
             check(prefs.edit().remove(key).commit()) { "store_write_failed" }
         }
     }
+
+    private fun forget(key: String): String? {
+        prefs.edit().remove(key).commit()
+        return null
+    }
+
+    /* The value has no key or no correct format. */
+    private class UnreadableValueException : Exception()
 
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
@@ -88,13 +102,15 @@ public class KeystoreSecureStore @JvmOverloads constructor(
 
     private fun decrypt(key: String, stored: String): String {
         val parts = stored.split(':')
-        require(parts.size == 3 && parts[0] == "v1") { "store_format" }
+        if (parts.size != 3 || parts[0] != "v1") throw UnreadableValueException()
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        val secret = keyStore.getKey(alias, null) as? SecretKey ?: throw IllegalStateException("store_key_missing")
+        val secret = keyStore.getKey(alias, null) as? SecretKey ?: throw UnreadableValueException()
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(128, Base64.decode(parts[1], Base64.NO_WRAP)))
+        val iv = runCatching { Base64.decode(parts[1], Base64.NO_WRAP) }.getOrNull() ?: throw UnreadableValueException()
+        val data = runCatching { Base64.decode(parts[2], Base64.NO_WRAP) }.getOrNull() ?: throw UnreadableValueException()
+        cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(128, iv))
         cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
-        return String(cipher.doFinal(Base64.decode(parts[2], Base64.NO_WRAP)), Charsets.UTF_8)
+        return String(cipher.doFinal(data), Charsets.UTF_8)
     }
 
     public companion object {

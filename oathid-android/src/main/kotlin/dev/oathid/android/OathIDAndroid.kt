@@ -24,12 +24,13 @@ public object OathIDAndroid {
     @JvmStatic
     @JvmOverloads
     public fun create(context: Context, config: OathIDConfig, configure: OathID.Builder.() -> Unit = {}): OathID {
-        val application = context.applicationContext as Application
-        val activities = ResumedActivity.of(application)
+        val app = context.applicationContext
+        // Without an Application (for example a test context), the passkeys use the context if it is an activity.
+        val activities = (app as? Application)?.let { ResumedActivity.of(it) }
         return OathID.builder(config)
-            .store(KeystoreSecureStore(application))
+            .store(KeystoreSecureStore(app))
             .locales { deviceLocales() }
-            .passkeys(CredentialManagerAuthenticator(application) { activities.current() })
+            .passkeys(CredentialManagerAuthenticator(app) { activities?.current() ?: context as? Activity })
             .apply(configure)
             .build()
     }

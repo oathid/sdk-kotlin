@@ -94,11 +94,14 @@ public class CredentialManagerAuthenticator(
             else -> PasskeyErrorCodes.FAILED
         }
 
-        /* The DOMException names of WebAuthn, in the type of the exception. */
+        /*
+         * The DOMException names of WebAuthn, in the type of the exception. WebAuthn gives
+         * NotAllowedError for a cancel and also for a timeout. Credential Manager gives a
+         * cancel of the person as a CancellationException, thus NotAllowedError is a failure.
+         */
         private fun domCode(type: String): String = when {
             type.contains("InvalidStateError") -> PasskeyErrorCodes.EXISTS
             type.contains("SecurityError") -> PasskeyErrorCodes.SECURITY
-            type.contains("NotAllowedError") -> PasskeyErrorCodes.CANCELLED
             type.contains("AbortError") -> PasskeyErrorCodes.ABORTED
             type.contains("NotSupportedError") -> PasskeyErrorCodes.UNSUPPORTED
             else -> PasskeyErrorCodes.FAILED
