@@ -1,0 +1,371 @@
+# Release of oathid/sdk-kotlin (records 0018, 0022 and 0026, SDK plan, section 5.6).
+# CI calls this workflow after all jobs pass on a push to main. The workflow:
+#   1. Gives the next version from the Conventional Commits since the last tag
+#      (scripts/release/next-version.sh). No releasable commit: no release. Then
+#      it selects the signing mode (see "Signatures" below). An incorrect key
+#      stops the release before the tag. If Maven Central is on, the PGP key of
+#      SIGNING_KEY must be the key of deploy/release-signing-key.asc, and
+#      SIGNING_PASSWORD must unlock it (scripts/release/pgp.sh key).
+#   2. Moves the fragments of changelog.d/ to the new version of CHANGELOG.md,
+#      commits "docs(changelog): release x.y.z", tags that commit and pushes the
+#      commit and the tag vX.Y.Z in one atomic push. The push uses SSH with the
+#      deploy key of the secret RELEASE_DEPLOY_KEY of the environment "release",
+#      because the ruleset of main does not let GITHUB_TOKEN push. Only the push
+#      step holds the key. The CI run of the changelog commit finds no releasable
+#      commit, because its type is docs. If main moved after the commit of this
+#      run, the run is "superseded": it ends with success and no tag, and the
+#      newer run releases.
+#   3. Builds the artifacts dev.oathid:oathid-core, oathid-android and
+#      oathid-android-testing of the version, with their POM, Gradle module,
+#      sources and javadoc files. If Maven Central is on, each file has a PGP
+#      signature, and the workflow examines each signature against
+#      deploy/release-signing-key.asc before it publishes a file. Writes
+#      checksums.txt (SHA-256 of each file) and signs it with cosign.
+#   4. Makes the GitHub release with the files, checksums.txt and, if the
+#      release is signed, checksums.txt.sig and cosign.pub. A 0.x release is a
+#      prerelease, and its notes start with the note of decision D-9: CI does
+#      the passkey tests with a software authenticator only (issue #20).
+#   5. Publishes the artifacts to GitHub Packages (Maven,
+#      https://maven.pkg.github.com/oathid/sdk-kotlin).
+#   6. Publishes the artifacts to Maven Central through the Central Portal, only
+#      if the secrets MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, SIGNING_KEY
+#      and SIGNING_PASSWORD exist (decision D-4). Maven Central needs a PGP
+#      signature of each file: the files of steps 3 to 5 have it too then.
+#      The release mode is automatic (publishToMavenCentral(automaticRelease =
+#      true) in build.gradle.kts): the Central Portal publishes the deployment
+#      when its validation passes. A publication on Maven Central is permanent.
+#      This step is the last one: if Maven Central refuses the deployment, the
+#      GitHub release and GitHub Packages have the version.
+# The only commit of a release on main is the changelog commit. The tag is the
+# version: no other file in the repository has it.
+#
+# Signatures (record 0012). Cosign v2.6.6 (Apache-2.0) signs checksums.txt with a
+# key, as the releases of oathid/oathid and oathid/sdk-node do.
+# --tlog-upload=false keeps the signature out of the public transparency log.
+# The signing mode:
+#   - The secrets COSIGN_PRIVATE_KEY and COSIGN_PASSWORD exist: the release is
+#     signed. If deploy/cosign.pub exists, it must be the public key of
+#     COSIGN_PRIVATE_KEY. If not, the release stops.
+#   - The secrets do not exist and deploy/cosign.pub does not exist: the release
+#     is not signed, and the run gives a warning.
+#   - The secrets do not exist, but deploy/cosign.pub exists: the release stops.
+# The steps after the tag can fail. Then the tag exists, but the GitHub release
+# or a publication does not. A new run does not release the tag again: do the
+# remaining steps by hand with the commands of the steps below.
+
+name: Release
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+# actions: read for the guard of a manual run (the CI runs of the commit).
+permissions:
+  actions: read
+  contents: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag, build and publish
+    runs-on: ubuntu-24.04
+    # The environment "release" holds RELEASE_DEPLOY_KEY and the signing secrets.
+    # Only the branch main can use it.
+    environment: release
+    env:
+      CENTRAL_ENABLED: ${{ secrets.MAVEN_CENTRAL_USERNAME != '' && secrets.MAVEN_CENTRAL_PASSWORD != '' && secrets.SIGNING_KEY != '' && secrets.SIGNING_PASSWORD != '' }}
+    steps:
+      # A manual run (workflow_dispatch) releases only the branch main, and only a
+      # commit whose CI run on main ended with success. To retry a release job that
+      # failed in CI, use "Re-run failed jobs" of that CI run.
+      - name: Guard of a manual run
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::A manual release runs only on refs/heads/main, not on $GITHUB_REF."
+            exit 1
+          fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&status=success" --jq '.total_count')
+          if [ "$runs" -lt 1 ]; then
+            echo "::error::No CI run on main ended with success for $GITHUB_SHA. Release only a commit that passed CI."
+            exit 1
+          fi
+      # No credentials stay in the checkout. The repository is public, thus git
+      # fetch needs no token. Only the push step holds the deploy key.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Next version
+        id: version
+        run: |
+          version=$(scripts/release/next-version.sh)
+          if [ -z "$version" ]; then
+            echo "::notice::No feat, fix, perf or breaking change since the last tag. No release."
+          else
+            echo "Next version: $version"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "number=${version#v}" >> "$GITHUB_OUTPUT"
+      # Before the tag: a missing secret or an incorrect key stops the release
+      # here, before the tag.
+      - name: Signing mode (cosign)
+        id: sign
+        if: steps.version.outputs.version != ''
+        env:
+          COSIGN_VERSION: v2.6.6
+          HAS_COSIGN_KEY: ${{ secrets.COSIGN_PRIVATE_KEY != '' && secrets.COSIGN_PASSWORD != '' }}
+          # SHA-256 of cosign-linux-amd64 v2.6.6, from cosign_checksums.txt of the
+          # cosign release.
+          COSIGN_SHA256: 5fa3aa8eb78b8bdb29f129ee080a7581b411fa2240e270174f8b0ce18ef78905
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets"
+          if [ "$HAS_COSIGN_KEY" != true ]; then
+            if [ -f deploy/cosign.pub ]; then
+              echo "::error::deploy/cosign.pub exists, but the secret COSIGN_PRIVATE_KEY or COSIGN_PASSWORD is not set. A release without signatures is not permitted."
+              exit 1
+            fi
+            echo "::warning::The secret COSIGN_PRIVATE_KEY or COSIGN_PASSWORD is not set. checksums.txt is not signed."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSL --retry 3 -o "$bin/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
+          echo "$COSIGN_SHA256  $bin/cosign" | sha256sum -c -
+          chmod +x "$bin/cosign"
+          echo "$bin" >> "$GITHUB_PATH"
+          # If COSIGN_PASSWORD does not decrypt the key, this command stops.
+          "$bin/cosign" public-key --key env://COSIGN_PRIVATE_KEY > "$RUNNER_TEMP/cosign.pub"
+          if [ -f deploy/cosign.pub ]; then
+            if ! openssl pkey -pubin -in deploy/cosign.pub -outform DER -out "$RUNNER_TEMP/repo-key.der"; then
+              echo "::error::deploy/cosign.pub is not a public key."
+              exit 1
+            fi
+            openssl pkey -pubin -in "$RUNNER_TEMP/cosign.pub" -outform DER -out "$RUNNER_TEMP/secret-key.der"
+            if ! cmp -s "$RUNNER_TEMP/repo-key.der" "$RUNNER_TEMP/secret-key.der"; then
+              echo "::error::deploy/cosign.pub is not the public key of the secret COSIGN_PRIVATE_KEY."
+              exit 1
+            fi
+            cp deploy/cosign.pub "$RUNNER_TEMP/assets/cosign.pub"
+          else
+            echo "::notice::deploy/cosign.pub does not exist. The release gets the public key of the secret COSIGN_PRIVATE_KEY."
+            cp "$RUNNER_TEMP/cosign.pub" "$RUNNER_TEMP/assets/cosign.pub"
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+      # Before the tag: Maven Central needs the PGP key of deploy/release-signing-key.asc.
+      - name: Signing key (PGP, only for Maven Central)
+        if: steps.version.outputs.version != '' && env.CENTRAL_ENABLED == 'true'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: scripts/release/pgp.sh key
+      # With auto-merge, a burst of merges starts several runs on main. Only the
+      # run of the newest commit releases. An older run writes "superseded" to the
+      # step summary and ends with success, with no tag.
+      - name: Release the changelog and tag (records 0022 and 0026)
+        id: tag
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NUMBER: ${{ steps.version.outputs.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          superseded() {
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" "$1"; then
+              echo "::error::main ($1) does not contain the commit of this run ($GITHUB_SHA)."
+              exit 1
+            fi
+            echo "superseded: a newer run on main releases these commits" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::main moved to $1. A newer run on main releases these commits when its CI passes."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          git fetch --quiet origin main
+          tip=$(git rev-parse FETCH_HEAD)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            superseded "$tip"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/release/changelog.sh release "$NUMBER" "$(date -u +%F)"
+          # Decision D-9 (record 0029, change of 2026-12-14): the notes of each 0.x release
+          # tell that no person did a passkey test on a phone. Issue #20 removes the note.
+          case "$VERSION" in
+            v0.*)
+              {
+                echo "> **Developer preview.** CI does the passkey tests of this release with a software"
+                echo "> authenticator only. At this time, no person did a passkey test on an Android phone"
+                echo "> ([#20](https://github.com/$GITHUB_REPOSITORY/issues/20))."
+                echo
+              } > "$RUNNER_TEMP/release-notes.md"
+              ;;
+            *) : > "$RUNNER_TEMP/release-notes.md" ;;
+          esac
+          scripts/release/changelog.sh notes "$NUMBER" >> "$RUNNER_TEMP/release-notes.md"
+          # The release deletes the fragments in changelog.d/ (record 0026).
+          git add -A CHANGELOG.md changelog.d
+          git commit -s -m "docs(changelog): release $NUMBER"
+          git tag -a "$VERSION" -m "OathID SDK for Kotlin $VERSION"
+          # For the push step: the host keys of github.com, from the API of GitHub.
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/github_known_hosts"
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "tag_object=$(git rev-parse "refs/tags/$VERSION")"
+            echo "ready=true"
+          } >> "$GITHUB_OUTPUT"
+      # The push step holds the deploy key, which can push to main without a pull
+      # request. The key goes into a private folder (mktemp, umask 077). git and ssh
+      # read no configuration of the workspace, the user or the system: a bare
+      # clone without templates and hooks, env -i, /usr/bin/git and /usr/bin/ssh.
+      # The step removes the key directly after the push.
+      # One atomic push over SSH: if main moved, nothing is pushed. After an error
+      # of git push, the step reads origin again:
+      #   - origin has the tag of this run, and main contains its commit: release.
+      #   - The push was refused because main moved, and the new tip contains the
+      #     commit of this run: "superseded".
+      #   - Else: an error.
+      - name: Push the changelog commit and the tag
+        id: push
+        if: steps.tag.outputs.ready == 'true'
+        shell: bash -p -e {0}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+          TAG_OBJECT: ${{ steps.tag.outputs.tag_object }}
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+        run: |
+          umask 077
+          dir=$(/usr/bin/mktemp -d "$RUNNER_TEMP/release-push.XXXXXX")
+          trap '/bin/rm -rf "$dir"' EXIT
+          key="$dir/key"
+          clone="$dir/push.git"
+          printf '%s\n' "$RELEASE_DEPLOY_KEY" > "$key"
+          unset RELEASE_DEPLOY_KEY
+          clean() {
+            /usr/bin/env -i PATH=/usr/bin:/bin HOME="$dir" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$@"
+          }
+          clean /usr/bin/git clone --quiet --bare --template= "$GITHUB_WORKSPACE" "$clone"
+          pushed=true
+          if ! clean GIT_SSH_COMMAND="/usr/bin/ssh -F /dev/null -i '$key' -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$RUNNER_TEMP/github_known_hosts'" \
+            /usr/bin/git --git-dir="$clone" -c core.hooksPath=/dev/null push --no-verify --atomic \
+            "git@github.com:$GITHUB_REPOSITORY.git" "$COMMIT:refs/heads/main" "refs/tags/$VERSION" 2> "$RUNNER_TEMP/push.err"; then
+            pushed=false
+          fi
+          /bin/rm -f "$key"
+          cat "$RUNNER_TEMP/push.err" >&2
+          if [ "$pushed" = true ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch origin main
+          tip=$(git rev-parse FETCH_HEAD)
+          refs=$(git ls-remote --tags origin "refs/tags/$VERSION")
+          remote_tag=${refs%%[[:space:]]*}
+          if [ "$remote_tag" = "$TAG_OBJECT" ] && git merge-base --is-ancestor "$COMMIT" "$tip"; then
+            echo "::warning::git push gave an error, but origin has the commit and the tag $VERSION."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$remote_tag" ] && grep -qE "\((fetch first|non-fast-forward)\)|cannot lock ref 'refs/heads/main'" "$RUNNER_TEMP/push.err" &&
+            git merge-base --is-ancestor "$GITHUB_SHA" "$tip"; then
+            echo "superseded: a newer run on main releases these commits" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::main moved to $tip. A newer run on main releases these commits when its CI passes."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::error::The push of the changelog commit and the tag $VERSION failed."
+          exit 1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.push.outputs.release == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: steps.push.outputs.release == 'true'
+        with:
+          cache-read-only: true
+      # The PGP signature of each file only when Maven Central is on: Maven Central
+      # needs it, and the key exists only then.
+      - name: Build the artifacts of the version
+        if: steps.push.outputs.release == 'true'
+        env:
+          NUMBER: ${{ steps.version.outputs.number }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ env.CENTRAL_ENABLED == 'true' && secrets.SIGNING_KEY || '' }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ env.CENTRAL_ENABLED == 'true' && secrets.SIGNING_PASSWORD || '' }}
+        run: |
+          [ -n "$ORG_GRADLE_PROJECT_signingInMemoryKey" ] || unset ORG_GRADLE_PROJECT_signingInMemoryKey ORG_GRADLE_PROJECT_signingInMemoryKeyPassword
+          scripts/ci/gradle.sh publishAllPublicationsToStagingRepository "-Poathid.version=$NUMBER"
+          mkdir -p "$RUNNER_TEMP/files"
+          find build/staging-repo -path "*/$NUMBER/*" -type f \( -name '*.aar' -o -name '*.jar' -o -name '*.pom' -o -name '*.module' -o -name '*.asc' \) \
+            -exec cp {} "$RUNNER_TEMP/files/" \;
+          ls -l "$RUNNER_TEMP/files"
+      - name: Examine the PGP signatures (only for Maven Central)
+        if: steps.push.outputs.release == 'true' && env.CENTRAL_ENABLED == 'true'
+        run: scripts/release/pgp.sh verify "$RUNNER_TEMP/files"
+      - name: Write and sign checksums.txt
+        if: steps.push.outputs.release == 'true'
+        env:
+          SIGN: ${{ steps.sign.outputs.enabled }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          # The file names have no folder, thus "sha256sum -c checksums.txt"
+          # operates in the folder of the downloaded release files.
+          (cd "$RUNNER_TEMP/files" && sha256sum -- *) > "$RUNNER_TEMP/assets/checksums.txt"
+          cat "$RUNNER_TEMP/assets/checksums.txt"
+          if [ "$SIGN" = true ]; then
+            cosign sign-blob --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --yes \
+              --output-signature "$RUNNER_TEMP/assets/checksums.txt.sig" \
+              "$RUNNER_TEMP/assets/checksums.txt"
+          fi
+      - name: Make the GitHub release
+        if: steps.push.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          prerelease=""
+          case "$VERSION" in v0.*) prerelease="--prerelease" ;; esac
+          # shellcheck disable=SC2086 # $prerelease is empty or one flag.
+          gh release create "$VERSION" $prerelease \
+            --title "OathID SDK for Kotlin $VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            "$RUNNER_TEMP"/files/* "$RUNNER_TEMP"/assets/*
+      - name: Publish to GitHub Packages
+        if: steps.push.outputs.release == 'true'
+        env:
+          NUMBER: ${{ steps.version.outputs.number }}
+          ORG_GRADLE_PROJECT_GitHubPackagesUsername: ${{ github.actor }}
+          ORG_GRADLE_PROJECT_GitHubPackagesPassword: ${{ secrets.GITHUB_TOKEN }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ env.CENTRAL_ENABLED == 'true' && secrets.SIGNING_KEY || '' }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ env.CENTRAL_ENABLED == 'true' && secrets.SIGNING_PASSWORD || '' }}
+        run: |
+          [ -n "$ORG_GRADLE_PROJECT_signingInMemoryKey" ] || unset ORG_GRADLE_PROJECT_signingInMemoryKey ORG_GRADLE_PROJECT_signingInMemoryKeyPassword
+          scripts/ci/gradle.sh publishAllPublicationsToGitHubPackagesRepository "-Poathid.version=$NUMBER"
+      - name: Publish to Maven Central (only with the secrets of decision D-4)
+        if: steps.push.outputs.release == 'true'
+        env:
+          NUMBER: ${{ steps.version.outputs.number }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ "$CENTRAL_ENABLED" != true ]; then
+            echo "::notice::Maven Central is off: the secrets MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, SIGNING_KEY and SIGNING_PASSWORD do not exist (decision D-4)."
+            exit 0
+          fi
+          if ! scripts/ci/gradle.sh publishToMavenCentral "-Poathid.version=$NUMBER"; then
+            echo "::error::Maven Central refused the deployment of $NUMBER, or its validation did not pass. The GitHub release and GitHub Packages have the version. Read the deployment at https://central.sonatype.com/publishing/deployments: the namespace dev.oathid must be verified, the user token must be valid, and each file needs a signature of the key in deploy/release-signing-key.asc. Then publish the version again with this command and the four secrets: ./gradlew publishToMavenCentral -Poathid.version=$NUMBER"
+            exit 1
+          fi

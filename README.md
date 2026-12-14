@@ -15,8 +15,8 @@ or a more recent version. An app uses it to sign in persons with its own screens
 
 The SDK contains no UI. The app shows its own screens for the nodes of each step.
 
-> **Status:** developer preview. The SDK is in development, and it has no release at
-> this time. The first release is 0.1.0.
+> **Status:** developer preview. A 0.x release can change the API in a minor version.
+> Read CHANGELOG.md before you update.
 
 ## Artifacts
 
@@ -35,9 +35,9 @@ The SDK contains no UI. The app shows its own screens for the nodes of each step
 
 ## Quickstart
 
-1. Add the dependency. The artifacts are in GitHub Packages
-   (`https://maven.pkg.github.com/oathid/sdk-kotlin`) and in the GitHub releases. Maven
-   Central follows when its account exists.
+1. Add the dependency. The artifacts are in Maven Central (`mavenCentral()`), in GitHub
+   Packages (`https://maven.pkg.github.com/oathid/sdk-kotlin`) and in the GitHub
+   releases.
 
    ```kotlin
    dependencies {
@@ -175,6 +175,28 @@ The SDK gives no text for persons: select your own text from the code.
 | `PasskeyException` | The passkey ceremony did not complete | Offer a different method |
 | `NetworkException` | No response | Try again after a wait |
 | `ProblemException` | Each other problem of the server | Read `code` |
+
+## Verify a release
+
+Each GitHub release has `checksums.txt` with the SHA-256 of each file, and the cosign
+signature `checksums.txt.sig`. The public key is `deploy/cosign.pub` of this repository.
+Use the key of the repository, not the copy in the release. Download the files of the
+release into one folder. Then go to that folder, and examine the files with
+[cosign](https://github.com/sigstore/cosign):
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/oathid/sdk-kotlin/main/deploy/cosign.pub
+cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
+  --signature checksums.txt.sig checksums.txt
+sha256sum --check --ignore-missing checksums.txt
+```
+
+The signatures are not in the public transparency log. Thus the command works also at a
+site without access to the internet.
+
+Each file of a release also has a PGP signature (`.asc`), as Maven Central requires. The
+public key is `deploy/release-signing-key.asc`, "OathID Release", with the fingerprint
+`4ECD 6009 1DBC 2602 F119 7D64 29A0 858C C817 D44C`.
 
 ## Development
 
