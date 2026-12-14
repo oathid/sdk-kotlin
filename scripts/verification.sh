@@ -10,7 +10,9 @@
 #       Run it after each change of a dependency or a plugin, and commit the result.
 #       A new task of CI that resolves artifacts of its own (for example the
 #       instrumented tests or the publication) must also run here.
-#       It needs the network: it downloads the artifacts, the signatures and the keys.
+#       It uses the network and an empty Gradle home: it downloads all artifacts and
+#       signatures again, and the keys that are not in the keyring (approximately
+#       10 minutes). A second run with the Gradle home of the developer follows.
 #   scripts/verification.sh test
 #       Proves that the verification is on: it changes one checksum, and the build
 #       must stop with "Dependency verification failed". Then it puts the file back.
@@ -44,6 +46,28 @@ add_aapt2_variants() {
   done
 }
 
+# Stop the Gradle daemon of the empty Gradle home, then remove that home.
+cleanup() {
+  ./gradlew --stop > /dev/null 2>&1 || true
+  rm -rf "$GRADLE_USER_HOME" 2> /dev/null || true
+}
+
+# Download the public key $1 and add it to the armored keyring $2.
+fetch_key() {
+  tmp=$(mktemp)
+  for url in "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$1" \
+    "https://keys.openpgp.org/vks/v1/by-keyid/$1"; do
+    if curl -fsS --retry 3 --max-time 60 -o "$tmp" "$url" && grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$tmp"; then
+      cat "$tmp" >> "$2"
+      rm -f "$tmp"
+      echo "verification.sh: added the key $1 to $2"
+      return 0
+    fi
+  done
+  rm -f "$tmp"
+  echo "verification.sh: no key server supplied the key $1" >&2
+}
+
 # CI reads the keys from the armored keyring of the repository, never from a key
 # server. The binary keyring is not necessary.
 finish() {
@@ -63,17 +87,31 @@ finish() {
 
 case "${1:-}" in
   update)
-    rm -f gradle/verification-metadata.xml gradle/verification-keyring.keys gradle/verification-keyring.gpg
-    ./gradlew --write-verification-metadata pgp,sha256 --export-keys \
-      build licenseScan publishToMavenLocal :e2e:testClasses :sample:assembleDebugAndroidTest \
-      "-Poathid.version=$version"
+    # An empty Gradle home, as on a new CI runner: Gradle then downloads and lists each
+    # file that CI uses. A cache of a different build can hide a file, for example the
+    # Gradle module file of a BOM.
+    home=${GRADLE_USER_HOME:-$HOME/.gradle}
+    GRADLE_USER_HOME=$(mktemp -d)
+    export GRADLE_USER_HOME
+    trap cleanup EXIT
+    # The keyring of the repository stays: Gradle reads the keys from it first and
+    # downloads only new keys from a key server.
+    rm -f gradle/verification-metadata.xml gradle/verification-keyring.gpg
+    tasks="build licenseScan publishToMavenLocal :e2e:testClasses :sample:assembleDebugAndroidTest"
+    # shellcheck disable=SC2086 # $tasks is a list of task names.
+    ./gradlew --write-verification-metadata pgp,sha256 --export-keys $tasks "-Poathid.version=$version"
+    # A second run with the Gradle home of the developer adds the files that a filled
+    # cache reads: for a BOM, Gradle reads the POM from a cache and the module file
+    # from a repository. The file must have the two forms.
+    # shellcheck disable=SC2086
+    GRADLE_USER_HOME=$home ./gradlew --write-verification-metadata pgp,sha256 --export-keys $tasks "-Poathid.version=$version"
     finish gradle
     # The quickstart app uses the artifacts of the commit from the local Maven
     # repository: their bytes change with each commit, thus the group dev.oathid
     # is trusted there.
     q=test/quickstart/gradle
     mkdir -p "$q"
-    rm -f "$q/verification-metadata.xml" "$q/verification-keyring.keys" "$q/verification-keyring.gpg"
+    rm -f "$q/verification-metadata.xml" "$q/verification-keyring.gpg"
     cat > "$q/verification-metadata.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.4.xsd">
@@ -88,7 +126,23 @@ case "${1:-}" in
 EOF
     ./gradlew -p test/quickstart --write-verification-metadata pgp,sha256 --export-keys \
       assembleDebug "-Poathid.version=$version"
+    GRADLE_USER_HOME=$home ./gradlew -p test/quickstart --write-verification-metadata pgp,sha256 --export-keys \
+      assembleDebug "-Poathid.version=$version"
     finish "$q"
+    # A key that a key server did not supply in time becomes an ignored key, and the
+    # file then has a checksum in place of the signature check. The script downloads
+    # these keys into the keyring. The next run reads them from there.
+    missing=0
+    for dir in gradle "$q"; do
+      for id in $(sed -n "s/.*<ignored-key id=\"\([0-9A-F]*\)\" reason=\"Key couldn't be downloaded.*/\1/p" "$dir/verification-metadata.xml"); do
+        missing=1
+        fetch_key "$id" "$dir/verification-keyring.keys"
+      done
+    done
+    if [ "$missing" = 1 ]; then
+      echo "verification.sh: a key server did not supply all keys in time. The keyring has them now. Run the update again." >&2
+      exit 1
+    fi
     echo "verification.sh: commit gradle/ and test/quickstart/gradle/."
     ;;
   test)
@@ -96,20 +150,21 @@ EOF
     backup=$(mktemp)
     cp "$file" "$backup"
     trap 'cp "$backup" "$file"; rm -f "$backup"' EXIT
-    # Change the checksum of the jar of org.jetbrains:annotations, a dependency of the
-    # compile classpath of oathid-core through kotlin-stdlib. Its file has no
-    # signature, thus the checksum alone protects it.
+    # Change the checksum of the AAR of androidx.biometric:biometric 1.1.0, a
+    # dependency of the compile classpath of oathid-android through
+    # androidx.credentials. Google Maven has no signature for it, thus the checksum
+    # alone protects it, also when the keys change.
     awk '
-      /<artifact name="annotations-[^"]*[.]jar">/ { hit = 1 }
+      /<artifact name="biometric-1[.]1[.]0[.]aar">/ { hit = 1 }
       hit && /<sha256 value="/ && !done { sub(/value="[0-9a-f]/, "value=\"x"); done = 1 }
       { print }
     ' "$backup" > "$file"
     if cmp -s "$file" "$backup"; then
-      echo "verification.sh: the file has no checksum of the jar of org.jetbrains:annotations" >&2
+      echo "verification.sh: the file has no checksum of biometric-1.1.0.aar" >&2
       exit 1
     fi
     log=$(mktemp)
-    if ./gradlew :oathid-core:compileKotlin --rerun --console=plain > "$log" 2>&1; then
+    if ./gradlew :oathid-android:compileDebugKotlin --rerun --console=plain > "$log" 2>&1; then
       cat "$log"
       echo "verification.sh: the build passed with a changed checksum: the verification is off" >&2
       exit 1
