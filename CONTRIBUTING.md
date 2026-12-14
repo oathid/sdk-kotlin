@@ -162,6 +162,33 @@ scans the runtime classpaths of all modules against
 different license, a maintainer must approve an exception with a cause. Give the
 license of each new dependency in the pull request.
 
+## Dependency verification
+
+Gradle examines each artifact of the build ([dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html)):
+
+- `gradle/verification-metadata.xml` has the SHA-256 checksum of each artifact and
+  metadata file, and the trusted PGP keys of the signed artifacts.
+- `gradle/verification-keyring.keys` has these PGP keys. The build reads the keys only
+  from this file, never from a key server.
+- `test/quickstart/gradle/` has the same two files for the quickstart app.
+
+An artifact with different bytes stops the build, also when a mirror served it. Thus a
+change of a dependency or of a plugin must also change these files:
+
+1. Change the version in `gradle/libs.versions.toml`.
+2. Run `scripts/verification.sh update`. The script uses the network and an empty
+   Gradle home for approximately 10 minutes. It reads the known keys from the keyring
+   and downloads only new keys. It also adds the `aapt2` jar of the other operating
+   system. If a key server does not supply a key in time, the script adds the key to the
+   keyring and stops. Then run it again.
+3. Examine the changes of the files: each new checksum and each new trusted key must
+   belong to the new version.
+4. Commit the files together with the change.
+
+`scripts/verification.sh test` proves that a changed checksum stops the build. CI runs
+it. The CI checks of a pull request of Dependabot do not pass until a maintainer runs the
+update on its branch.
+
 ## Releases
 
 Each push to `main` starts a release after CI passes. The next version comes from the
