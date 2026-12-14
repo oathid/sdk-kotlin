@@ -370,7 +370,7 @@ jobs:
   # no feat, fix, perf or breaking change since the last tag gives no release.
   release:
     name: Release
-    needs: [workflows, licenses, build, quickstart, e2e-core-result, e2e-android-result]
+    needs: [commits, workflows, licenses, build, quickstart, e2e-core-result, e2e-android-result]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       actions: read
