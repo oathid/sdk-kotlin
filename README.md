@@ -33,6 +33,22 @@ The SDK contains no UI. The app shows its own screens for the nodes of each step
 - An OathID server, and a client of the tenant with the first-party flag for the flows
   in native mode.
 
+## Verify a release
+
+Each GitHub release has `checksums.txt` with the SHA-256 of each file, and the cosign
+signature `checksums.txt.sig`. `deploy/cosign.pub` is the public key. Download the files
+of the release into one folder, then examine them with
+[cosign](https://github.com/sigstore/cosign):
+
+```bash
+cosign verify-blob --key deploy/cosign.pub --insecure-ignore-tlog=true \
+  --signature checksums.txt.sig checksums.txt
+sha256sum --check --ignore-missing checksums.txt
+```
+
+The signatures are not in the public transparency log. Thus the command works also at a
+site without access to the internet.
+
 ## Development
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md). Build and test the SDK with JDK 17 and the
