@@ -1,0 +1,98 @@
+# Test stack of the end-to-end tests of oathid/sdk-kotlin (SDK plan, section 5.3): the
+# server image, PostgreSQL 17 and Mailpit. It is for CI and a local computer only. It
+# uses public development secrets. Do not use it in production.
+#
+# The issuer of the dev tenant is http://localhost:8000, thus the public listener of
+# the server has the port 8000 on the computer. The Android emulator gets the same
+# address with "adb reverse tcp:8000 tcp:8000".
+#
+# Start:  docker compose -f test/stack/compose.yaml up --detach --wait
+# Stop:   docker compose -f test/stack/compose.yaml down --volumes
+#
+# OATHID_SERVER_IMAGE selects the server release, for example
+# ghcr.io/oathid/oathid:0.9.2. The database is on tmpfs: a new stack starts empty.
+# OATHID_E2E_PUBLIC_PORT, OATHID_E2E_ADMIN_PORT and OATHID_E2E_MAILPIT_PORT change the
+# ports on the computer, if a different stack uses 8000, 8001 or 8025. The tests then
+# send the Host header localhost:8000, because the tenant has this domain.
+
+name: oathid-sdk-kotlin
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: oathid
+      POSTGRES_PASSWORD: oathid-dev-only
+      POSTGRES_DB: oathid
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oathid -d oathid"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "5000"
+    ports:
+      - "127.0.0.1:${OATHID_E2E_MAILPIT_PORT:-8025}:8025"
+
+  # Makes the master key of the server one time, in a volume of this stack.
+  keygen:
+    image: busybox:1.37
+    command:
+      - sh
+      - -c
+      - >-
+        test -s /keys/master.key ||
+        (head -c 32 /dev/urandom | base64 > /keys/master.key &&
+        chown 65532:65532 /keys/master.key && chmod 0400 /keys/master.key)
+    volumes:
+      - keys:/keys
+    restart: "no"
+
+  migrate:
+    image: ${OATHID_SERVER_IMAGE:-ghcr.io/oathid/oathid:0.10.0}
+    command: ["migrate", "up"]
+    environment: &oathid-env
+      OATHID_DATABASE_URL: postgres://oathid:oathid-dev-only@postgres:5432/oathid?sslmode=disable
+      OATHID_SMTP_URL: smtp://mailpit:1025
+      OATHID_MASTER_KEY_FILE: /run/oathid/keys/master.key
+      OATHID_PUBLIC_ADDR: ":8000"
+      OATHID_ADMIN_ADDR: ":8001"
+      OATHID_DEV_ADMIN_KEY: oak_dev_local_only_0000000000000000
+      # All requests of the tests come from one address: no fixed rate limits.
+      OATHID_RATE_LIMIT_FLOW: "0"
+      OATHID_RATE_LIMIT_OAUTH: "0"
+      OATHID_RATE_LIMIT_ADMIN: "0"
+    volumes:
+      - keys:/run/oathid/keys:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keygen:
+        condition: service_completed_successfully
+    restart: "no"
+
+  oathid:
+    image: ${OATHID_SERVER_IMAGE:-ghcr.io/oathid/oathid:0.10.0}
+    command: ["serve", "--role=all", "--seed-dev"]
+    environment: *oathid-env
+    volumes:
+      - keys:/run/oathid/keys:ro
+    ports:
+      - "127.0.0.1:${OATHID_E2E_PUBLIC_PORT:-8000}:8000"
+      - "127.0.0.1:${OATHID_E2E_ADMIN_PORT:-8001}:8001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  keys:
