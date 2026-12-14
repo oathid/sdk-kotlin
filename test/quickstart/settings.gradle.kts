@@ -13,7 +13,7 @@ pluginManagement {
         // The Maven Central mirror of Google first: Maven Central answers 429 (Too Many
         // Requests) to the shared addresses of the CI runners. The mirror has the same files.
         // The plugin portal comes before Maven Central, because only the portal has some
-        // plugin markers, for example of kotlin-dsl. After an error of a repository (for
+        // plugin markers. After an error of a repository (for
         // example 429), Gradle stops and does not use the next repository.
         maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         gradlePluginPortal()
