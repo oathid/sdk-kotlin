@@ -247,19 +247,23 @@ public class FlowClient internal constructor(
     private suspend fun readActive(): ActiveFlow? = store.read(ACTIVE_FLOW_KEY)?.let { ActiveFlow.fromJson(it) }
 
     /*
-     * Sends a request of the active flow with its flow token, as the contract says. The
-     * server releases 0.10 and 0.11 also want the access token of the session for a
-     * submit of a settings or step_up flow, and answer 401 without it. The SDK then
-     * sends the request one time again with the access token.
+     * Sends a request of the active flow with its flow token. A request of an active
+     * settings or step_up flow also sends the access token of the session that started
+     * the flow: a flow token alone never changes an account (contract of server 0.11.1).
+     * After a 401, the SDK refreshes the tokens one time and sends the request again
+     * (SDK plan, section 5.5).
      */
     private suspend fun sendFlow(active: ActiveFlow, build: (Map<String, String>) -> okhttp3.Request): HttpResponse {
         val headers = mapOf(FLOW_TOKEN_HEADER to active.flowToken)
-        val response = http.send(build(headers), active.traceId)
-        if (response.status != 401 || active.type !in SESSION_FLOWS) return response
-        if (response.body?.let { parseObject(it) }?.string("code") != "unauthenticated") return response
-        val token = accessToken?.invoke() ?: return response
-        return http.send(build(headers + ("Authorization" to "Bearer $token")), active.traceId)
+        if (active.type !in SESSION_FLOWS) return http.send(build(headers), active.traceId)
+        val token = accessToken?.invoke()
+        val response = http.send(build(headers + bearer(token)), active.traceId)
+        if (response.status != 401 || onUnauthenticated?.invoke(token) != true) return response
+        return http.send(build(headers + bearer(accessToken?.invoke())), active.traceId)
     }
+
+    private fun bearer(token: String?): Map<String, String> =
+        if (token != null) mapOf("Authorization" to "Bearer $token") else emptyMap()
 
     /* Sends a request. A 401 of a request with a session gets one refresh and one more try. */
     private suspend fun sendWithSession(

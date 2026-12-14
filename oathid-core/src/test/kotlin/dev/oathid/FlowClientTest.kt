@@ -246,20 +246,47 @@ class FlowClientTest {
     }
 
     @Test
-    fun `a settings submit sends the access token only after a 401`() = runBlocking {
+    fun `each request of a settings flow sends the access token with the flow token`() = runBlocking {
         TestServer().use { server ->
             val oathid = testOathID(server)
             oathid.flows.accessToken = { "YWNjZXNz" }
             server.enqueue(201, flowJson(step = "settings", flowToken = "dG9rZW4"))
             val flow = oathid.flows.start(FlowType.SETTINGS)
+            assertEquals("Bearer YWNjZXNz", server.take().headers["Authorization"])
+            server.enqueue(200, flowJson(step = "totp_enroll"))
+            oathid.flows.submit(flow, mapOf("action" to "add_totp"))
+            server.enqueue(200, flowJson(step = "totp_enroll"))
+            oathid.flows.resume()
+            server.enqueue(204, null, emptyMap())
+            oathid.flows.cancel()
+            repeat(3) {
+                val request = server.take()
+                assertEquals("Bearer YWNjZXNz", request.headers["Authorization"], "${request.method} ${request.target}")
+                assertEquals("dG9rZW4", request.headers["X-OathID-Flow-Token"])
+            }
+            assertEquals(4, server.requestCount, "one request for each call: no second try")
+        }
+    }
+
+    @Test
+    fun `a 401 of a step_up submit gives one refresh and one more request`() = runBlocking {
+        TestServer().use { server ->
+            val oathid = testOathID(server)
+            var token = "b2xk"
+            oathid.flows.accessToken = { token }
+            oathid.flows.onUnauthenticated = { used ->
+                assertEquals("b2xk", used)
+                token = "bmV3"
+                true
+            }
+            server.enqueue(201, flowJson(step = "step_up", flowToken = "dG9rZW4"))
+            val flow = oathid.flows.start(FlowType.STEP_UP)
             server.take()
             server.enqueue(401, problem(401, "unauthenticated"), problemHeaders)
-            server.enqueue(200, flowJson(step = "totp_enroll"))
-            assertEquals("totp_enroll", oathid.flows.submit(flow, mapOf("action" to "add_totp")).step?.name)
-            assertNull(server.take().headers["Authorization"], "the first submit obeys the contract")
-            val second = server.take()
-            assertEquals("Bearer YWNjZXNz", second.headers["Authorization"])
-            assertEquals("dG9rZW4", second.headers["X-OathID-Flow-Token"])
+            server.enqueue(200, flowJson(step = "code"))
+            assertEquals("code", oathid.flows.submit(flow, mapOf("method" to "email_code")).step?.name)
+            assertEquals("Bearer b2xk", server.take().headers["Authorization"])
+            assertEquals("Bearer bmV3", server.take().headers["Authorization"])
         }
     }
 
