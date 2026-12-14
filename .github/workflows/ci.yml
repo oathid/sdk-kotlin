@@ -108,7 +108,7 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Tests of the license scan (the limits of each exception)
-        run: scripts/ci/gradle.sh -p build-logic test
+        run: scripts/ci/gradle.sh :build-logic:test
       - name: Scan the Maven dependencies against .github/license-policy.json
         run: scripts/ci/gradle.sh licenseScan
       # After the scan: the dependencies are in the cache, thus no download can fail.

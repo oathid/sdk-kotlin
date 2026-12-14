@@ -46,6 +46,26 @@ add_aapt2_variants() {
   done
 }
 
+# Write the entries of the tasks of CI with the Gradle home $GRADLE_USER_HOME.
+write_metadata() {
+  # shellcheck disable=SC2086 # $tasks is a list of task names.
+  ./gradlew --write-verification-metadata pgp,sha256 --export-keys $tasks "-Poathid.version=$version"
+  # The instrumented tests resolve the Unified Test Platform of the Android Gradle
+  # plugin. With no device, the task stops after the resolution, and Gradle writes
+  # the file all the same.
+  log=$(mktemp)
+  if ! ANDROID_SERIAL=oathid-no-device ./gradlew --write-verification-metadata pgp,sha256 --export-keys \
+    :sample:connectedDebugAndroidTest "-Poathid.version=$version" > "$log" 2>&1; then
+    if ! grep -q "serial 'oathid-no-device' not found" "$log"; then
+      cat "$log"
+      rm -f "$log"
+      echo "verification.sh: the instrumented tests failed, but not because no device is connected" >&2
+      exit 1
+    fi
+  fi
+  rm -f "$log"
+}
+
 # Stop the Gradle daemon of the empty Gradle home, then remove that home.
 cleanup() {
   ./gradlew --stop > /dev/null 2>&1 || true
@@ -97,14 +117,14 @@ case "${1:-}" in
     # The keyring of the repository stays: Gradle reads the keys from it first and
     # downloads only new keys from a key server.
     rm -f gradle/verification-metadata.xml gradle/verification-keyring.gpg
-    tasks="build licenseScan publishToMavenLocal :e2e:testClasses :sample:assembleDebugAndroidTest"
-    # shellcheck disable=SC2086 # $tasks is a list of task names.
-    ./gradlew --write-verification-metadata pgp,sha256 --export-keys $tasks "-Poathid.version=$version"
+    tasks="build licenseScan publishToMavenLocal :build-logic:test :e2e:testClasses :sample:assembleDebugAndroidTest"
+    write_metadata
     # A second run with the Gradle home of the developer adds the files that a filled
     # cache reads: for a BOM, Gradle reads the POM from a cache and the module file
     # from a repository. The file must have the two forms.
-    # shellcheck disable=SC2086
-    GRADLE_USER_HOME=$home ./gradlew --write-verification-metadata pgp,sha256 --export-keys $tasks "-Poathid.version=$version"
+    # A subshell: an assignment before a function call can stay after the call, and
+    # cleanup must remove the empty Gradle home only.
+    (GRADLE_USER_HOME=$home && export GRADLE_USER_HOME && write_metadata)
     finish gradle
     # The quickstart app uses the artifacts of the commit from the local Maven
     # repository: their bytes change with each commit, thus the group dev.oathid
