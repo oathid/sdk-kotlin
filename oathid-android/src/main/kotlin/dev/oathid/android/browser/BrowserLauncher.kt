@@ -29,7 +29,15 @@ public class BrowserLauncher(private val activity: ComponentActivity, private va
     private var customTabOpen: Boolean = false
 
     private val launcher = AuthTabIntent.registerActivityResultLauncher(activity) { result ->
-        waiting?.complete(if (result.resultCode == AuthTabIntent.RESULT_OK) result.resultUri else null)
+        val uri = if (result.resultCode == AuthTabIntent.RESULT_OK) result.resultUri else null
+        val current = waiting
+        if (current != null && !current.isCompleted) {
+            current.complete(uri)
+        } else if (uri != null) {
+            // A recreated activity (for example after a rotation) has no waiting sign-in.
+            // Keep the redirect: takeRedirect() gives it to BrowserSignIn.complete.
+            Redirects.deliver(uri)
+        }
     }
 
     init {
@@ -83,7 +91,8 @@ public class BrowserLauncher(private val activity: ComponentActivity, private va
         private const val CLOSE_DELAY_MILLIS = 1500L
 
         /**
-         * The redirect of a Custom Tab that came after a restart of the process, or null.
+         * The redirect of a sign-in that had no waiting [signIn], or null: a Custom Tab
+         * after a restart of the process, or Auth Tab after a new activity (a rotation).
          * Give it to [dev.oathid.BrowserSignIn.complete] if [dev.oathid.BrowserSignIn.isPending].
          */
         @JvmStatic

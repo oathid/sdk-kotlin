@@ -63,7 +63,7 @@ public class BrowserSignIn internal constructor(
     @JvmOverloads
     public suspend fun start(options: BrowserSignInOptions = BrowserSignInOptions(), redirectUri: String? = null): AuthorizationRequest =
         mutex.withLock {
-            val redirect = redirectUri ?: config.redirectUri ?: throw IllegalStateException("redirect_uri_missing")
+            val redirect = redirectUri ?: config.redirectUri ?: throw OathIDException(ClientErrorCodes.REDIRECT_URI_MISSING)
             val pkce = Pkce.create(random)
             val state = randomToken(random)
             val nonce = randomToken(random)

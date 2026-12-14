@@ -163,6 +163,9 @@ public object ClientErrorCodes {
     /** No flow is active. */
     public const val NO_FLOW: String = "no_flow"
 
+    /** The browser sign-in has no redirect URI: set it in the configuration. */
+    public const val REDIRECT_URI_MISSING: String = "redirect_uri_missing"
+
     /** The app is not signed in. */
     public const val SIGNED_OUT: String = "signed_out"
 }

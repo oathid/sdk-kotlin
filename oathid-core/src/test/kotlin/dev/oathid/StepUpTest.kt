@@ -61,4 +61,17 @@ class StepUpTest {
                 .request(Request.Builder().url(server.issuer).build()).protocol(okhttp3.Protocol.HTTP_1_1).code(401).message("x").build()))
         }
     }
+
+    @Test
+    fun `the interceptor gives an IOException when the app is signed out`() = runBlocking {
+        TestServer().use { server ->
+            val oathid = testOathID(server)
+            val client = OkHttpClient.Builder().addInterceptor(AccessTokenInterceptor(oathid.session)).build()
+            val error = kotlin.test.assertFailsWith<OathIDIOException> {
+                client.newCall(Request.Builder().url(server.issuer + "/api").build()).execute()
+            }
+            assertEquals(ClientErrorCodes.SIGNED_OUT, error.error.code)
+            assertEquals(0, server.requestCount)
+        }
+    }
 }

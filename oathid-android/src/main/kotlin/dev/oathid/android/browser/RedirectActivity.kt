@@ -38,8 +38,8 @@ internal object Redirects {
     }
 
     fun deliver(uri: Uri) {
-        last = uri
-        waiting?.complete(uri)
+        val current = waiting
+        if (current != null && !current.isCompleted) current.complete(uri) else last = uri
     }
 
     /* The redirect of a sign-in that had no waiting launcher, for example after a restart of the process. */

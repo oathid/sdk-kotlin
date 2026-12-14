@@ -29,7 +29,14 @@ public suspend fun FlowClient.startStepUp(error: ReauthenticationRequiredExcepti
  * hosts of the enterprise: never send the access token to a third party.
  */
 public class AccessTokenInterceptor(private val session: SessionManager) : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response {
+    override fun intercept(chain: Interceptor.Chain): Response = try {
+        authorize(chain)
+    } catch (e: OathIDException) {
+        // OkHttp gives only an IOException to the callback of an asynchronous call.
+        throw OathIDIOException(e)
+    }
+
+    private fun authorize(chain: Interceptor.Chain): Response {
         val token = runBlocking { session.accessToken() }
         val response = chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
         if (response.code != 401 || stepUpRequired(response) != null) return response
@@ -47,3 +54,9 @@ public class AccessTokenInterceptor(private val session: SessionManager) : Inter
             StepUpChallenge.parse(response.headers("WWW-Authenticate"))?.toException(response.code)
     }
 }
+
+/**
+ * The IOException of [AccessTokenInterceptor]: OkHttp gives only an IOException to the
+ * callback of a call. [error] is the error of the SDK, for example [SessionEndedException].
+ */
+public class OathIDIOException(public val error: OathIDException) : java.io.IOException(error.code, error)
