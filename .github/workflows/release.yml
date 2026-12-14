@@ -23,8 +23,8 @@
 #      checksums.txt (SHA-256 of each file) and signs it with cosign.
 #   4. Makes the GitHub release with the files, checksums.txt and, if the
 #      release is signed, checksums.txt.sig and cosign.pub. A 0.x release is a
-#      prerelease, and its notes start with the note of decision D-9: CI tests
-#      the passkeys with a software authenticator only (issue #20).
+#      prerelease, and its notes start with the note of decision D-9: CI does
+#      the passkey tests with a software authenticator only (issue #20).
 #   5. Publishes the artifacts to GitHub Packages (Maven,
 #      https://maven.pkg.github.com/oathid/sdk-kotlin).
 #   6. Publishes the artifacts to Maven Central through the Central Portal, only
@@ -199,12 +199,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           scripts/release/changelog.sh release "$NUMBER" "$(date -u +%F)"
           # Decision D-9 (record 0029, change of 2026-12-14): the notes of each 0.x release
-          # tell that no person tested the passkeys on a phone. Issue #20 removes the note.
+          # tell that no person did a passkey test on a phone. Issue #20 removes the note.
           case "$VERSION" in
             v0.*)
               {
-                echo "> **Developer preview.** CI tests the passkeys of this release with a software"
-                echo "> authenticator only. At this time, no person tested the passkeys on an Android phone"
+                echo "> **Developer preview.** CI does the passkey tests of this release with a software"
+                echo "> authenticator only. At this time, no person did a passkey test on an Android phone"
                 echo "> ([#20](https://github.com/$GITHUB_REPOSITORY/issues/20))."
                 echo
               } > "$RUNNER_TEMP/release-notes.md"
