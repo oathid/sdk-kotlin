@@ -10,6 +10,9 @@
 pluginManagement {
     repositories {
         google()
+        // The Maven Central mirror of Google first: Maven Central answers 429 (Too Many
+        // Requests) to the shared addresses of the CI runners. The mirror has the same files.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -19,6 +22,9 @@ dependencyResolutionManagement {
     repositories {
         mavenLocal { content { includeGroup("dev.oathid") } }
         google()
+        // The Maven Central mirror of Google first: Maven Central answers 429 (Too Many
+        // Requests) to the shared addresses of the CI runners. The mirror has the same files.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         mavenCentral()
     }
     versionCatalogs {
