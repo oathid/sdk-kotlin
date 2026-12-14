@@ -35,4 +35,12 @@ dependencies {
 
 tasks.test {
     useTestNG()
+    // The contract test vectors (SDK plan, section 5.2) in the copy of the contract.
+    // -Poathid.vectors=<folder> gives a different folder, for example api/vectors/ of a
+    // checkout of oathid/oathid with new vectors.
+    systemProperty("oathid.source", rootProject.file("openapi/SOURCE").path)
+    systemProperty(
+        "oathid.vectors",
+        providers.gradleProperty("oathid.vectors").getOrElse(rootProject.file("openapi/vectors").path),
+    )
 }
