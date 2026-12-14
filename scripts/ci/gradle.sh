@@ -18,7 +18,8 @@ trap 'rm -f "$log" "$log.status"' EXIT
 if grep -q -E 'Could not (resolve|GET|HEAD)|was not found in any of the following sources|Received status code 429|Read timed out|Connect timed out' "$log"; then
   echo "gradle.sh: a download failed. A second run with --refresh-dependencies starts in 30 seconds." >&2
   sleep 30
-  ./gradlew --refresh-dependencies "$@"
+  # --stacktrace shows the cause of a second failure, for example the HTTP status.
+  ./gradlew --refresh-dependencies --stacktrace "$@"
   exit $?
 fi
 exit 1

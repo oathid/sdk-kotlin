@@ -167,9 +167,9 @@ jobs:
         with:
           cache-disabled: true
       - name: Publish the artifacts of the commit to the local Maven repository
-        run: ./gradlew publishToMavenLocal -Poathid.version=0.0.0-quickstart
+        run: scripts/ci/gradle.sh publishToMavenLocal -Poathid.version=0.0.0-quickstart
       - name: Build the quickstart app against these artifacts
-        run: ./gradlew -p test/quickstart assembleDebug -Poathid.version=0.0.0-quickstart
+        run: scripts/ci/gradle.sh -p test/quickstart assembleDebug -Poathid.version=0.0.0-quickstart
 
   server-versions:
     name: Server releases of the end-to-end tests
