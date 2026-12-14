@@ -14,5 +14,19 @@
     "0BSD",
     "ISC"
   ],
-  "exceptions": []
+  "exceptions": [
+    {
+      "ecosystem": "maven",
+      "project": [
+        ":sample"
+      ],
+      "package": "junit:junit",
+      "version": "4.13.2",
+      "license": "EPL-1.0",
+      "test_only": true,
+      "cause": "androidx.test:runner (Apache-2.0) depends on junit:junit for the instrumented tests of the sample app on the Android emulator. The tests use the unmodified upstream library. No published artifact contains it.",
+      "reference": "Record 0030 of the OathID design records",
+      "approved": "2026-12-14"
+    }
+  ]
 }
