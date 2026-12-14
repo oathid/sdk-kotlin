@@ -7,6 +7,8 @@
 # address with "adb reverse tcp:8000 tcp:8000".
 #
 # Start:  docker compose -f test/stack/compose.yaml up --detach --wait
+#         then wait until http://127.0.0.1:8000/health/ready answers 200 (the server
+#         has no healthcheck in its image)
 # Stop:   docker compose -f test/stack/compose.yaml down --volumes
 #
 # OATHID_SERVER_IMAGE selects the server release, for example

@@ -256,6 +256,7 @@ public class FlowClient internal constructor(
         val headers = mapOf(FLOW_TOKEN_HEADER to active.flowToken)
         val response = http.send(build(headers), active.traceId)
         if (response.status != 401 || active.type !in SESSION_FLOWS) return response
+        if (response.body?.let { parseObject(it) }?.string("code") != "unauthenticated") return response
         val token = accessToken?.invoke() ?: return response
         return http.send(build(headers + ("Authorization" to "Bearer $token")), active.traceId)
     }

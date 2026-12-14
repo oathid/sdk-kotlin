@@ -196,6 +196,13 @@ jobs:
           for _ in $(seq 1 300); do [ -f "$RUNNER_TEMP/stack/status" ] && break; sleep 1; done
           cat "$RUNNER_TEMP/stack/log"
           [ "$(cat "$RUNNER_TEMP/stack/status" 2>/dev/null)" = 0 ]
+          # The server has no healthcheck in the stack: wait for its readiness endpoint.
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null -H 'Host: localhost:8000' http://127.0.0.1:8000/health/ready && exit 0
+            sleep 1
+          done
+          echo "::error::The server is not ready after 60 seconds."
+          exit 1
       - name: "E2E: flows, passkeys with the software authenticator, session, step-up"
         run: ./gradlew :e2e:test -Poathid.e2e=true
       - name: Collect the logs of the stack
