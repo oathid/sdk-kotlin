@@ -199,9 +199,15 @@ public class FlowClient internal constructor(
                 }
                 onAuthorizationCode?.invoke(active, result)
             }
-        } finally {
+        } catch (e: NetworkException) {
+            // The token request got no response. The flow stays in the store: resume()
+            // reads the completed flow and sends the token request again.
+            throw e
+        } catch (e: Throwable) {
             store.delete(ACTIVE_FLOW_KEY)
+            throw e
         }
+        store.delete(ACTIVE_FLOW_KEY)
         return flow
     }
 

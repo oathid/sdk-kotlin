@@ -270,4 +270,67 @@ class SessionTest {
             assertEquals("YWFsMg", oathid.session.accessToken())
         }
     }
+
+    @Test
+    fun `a token request without a response keeps the flow, and resume gets the tokens`() = runBlocking {
+        TestServer().use { server ->
+            val store = InMemorySecureStore()
+            // No automatic retry of OkHttp: the test needs one request without a response.
+            val oathid = OathID.builder(OathIDConfig(server.issuer, "cli_sample")).store(store)
+                .httpClient(okhttp3.OkHttpClient.Builder().retryOnConnectionFailure(false).build()).build()
+            server.enqueue(201, flowJson(flowToken = "dG9rZW4"))
+            val flow = oathid.flows.start(FlowType.SIGN_IN)
+            val start = jsonObject(server.take().body!!.utf8())
+            val completed = flowJson(step = null, state = "completed", result = """{"type":"authorization_code","code":"Y29kZQ","state":"${start.string("state")}"}""")
+            server.enqueue(200, completed)
+            server.server.enqueue(mockwebserver3.MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.ShutdownConnection).build())
+            assertFailsWith<NetworkException> { oathid.flows.submit(flow, mapOf("code" to "123456")) }
+            assertFalse(oathid.session.isSignedIn())
+            server.enqueue(200, completed)
+            server.enqueue(200, tokenResponse(server.issuer, start.string("nonce")))
+            assertTrue(oathid.flows.resume()!!.isFinished)
+            assertTrue(oathid.session.isSignedIn())
+            assertNull(store.read(FlowClient.ACTIVE_FLOW_KEY))
+        }
+    }
+
+    @Test
+    fun `a second 401 without a problem also ends the session`() = runBlocking {
+        TestServer().use { server ->
+            val store = InMemorySecureStore()
+            val oathid = testOathID(server, store)
+            seedTokens(store, "b2xk", "cmVmcmVzaC0w", expiresAt = System.currentTimeMillis() / 1000 + 900)
+            server.enqueue(401, "<html></html>", mapOf("Content-Type" to "text/html"))
+            server.enqueue(200, tokenResponse(server.issuer, null, accessToken = "bmV3"))
+            server.enqueue(401, "<html></html>", mapOf("Content-Type" to "text/html"))
+            val error = assertFailsWith<SessionEndedException> { oathid.session.current() }
+            assertEquals("http_401", error.code)
+            assertFalse(oathid.session.isSignedIn())
+        }
+    }
+
+    @Test
+    fun `sign-out with an expired access token refreshes it to end the session`() = runBlocking {
+        TestServer().use { server ->
+            val store = InMemorySecureStore()
+            val oathid = testOathID(server, store)
+            seedTokens(store, "b2xk", "cmVmcmVzaC0w", expiresAt = 0)
+            server.enqueue(200, tokenResponse(server.issuer, null, accessToken = "bmV3", refreshToken = "cmVmcmVzaC0x"))
+            server.enqueue(204, null, emptyMap())
+            server.enqueue(200, null, emptyMap())
+            oathid.session.signOut()
+            assertEquals("/oauth2/token", server.take().target)
+            assertEquals("Bearer bmV3", server.take().headers["Authorization"])
+            assertEquals("cmVmcmVzaC0x", form(server.take())["token"])
+            assertNull(store.read(SessionManager.TOKENS_KEY))
+        }
+    }
+
+    @Test
+    fun `plain http is permitted only for a local issuer`() {
+        OathIDConfig("http://localhost:8000", "cli_sample")
+        OathIDConfig("http://10.0.2.2:8000", "cli_sample")
+        OathIDConfig("https://login.example.com/", "cli_sample")
+        assertFailsWith<IllegalArgumentException> { OathIDConfig("http://login.example.com", "cli_sample") }
+    }
 }

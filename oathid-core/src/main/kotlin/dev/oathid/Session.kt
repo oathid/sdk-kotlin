@@ -227,8 +227,13 @@ public class SessionManager internal constructor(
      */
     public suspend fun signOut() {
         refreshMutex.withLock {
-            val tokens = load() ?: return
+            var tokens = load() ?: return
             try {
+                // An expired access token cannot end the session on the server: refresh it first.
+                if (tokens.expiresAt - nowSeconds() <= 0 && tokens.refreshToken != null) {
+                    val form = mapOf("grant_type" to "refresh_token", "refresh_token" to tokens.refreshToken, "client_id" to config.clientId)
+                    tokens = runCatching { tokenRequest(form, null, tokens.scope, tokens) }.getOrNull() ?: tokens
+                }
                 if (tokens.expiresAt - nowSeconds() > 0) {
                     val traceId = newTraceId()
                     val response = http.send(
@@ -361,9 +366,10 @@ public class SessionManager internal constructor(
             response = http.send(build(token, traceId), traceId)
             log(event, response)
             if (response.status == 401) {
+                // A second 401 after a refresh: the server does not accept the session.
+                clear()
                 val error = http.error(ErrorSource.FLOW_API, response)
-                if (error is SessionEndedException) clear()
-                throw error
+                throw error as? SessionEndedException ?: SessionEndedException(error.code, 401, error.traceId)
             }
         }
         if (!response.isSuccess) throw http.error(ErrorSource.FLOW_API, response)

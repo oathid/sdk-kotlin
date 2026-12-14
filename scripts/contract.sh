@@ -49,10 +49,17 @@ fetch() {
 # The vector files of a commit: the names in api/vectors/index.json, or
 # nothing if the commit has no vectors.
 vector_files() {
-  if fetch "$1/api/vectors/index.json" "$2/index.json" 2>/dev/null; then
-    names=$(tr ',{' '\n\n' < "$2/index.json" | sed -n 's/.*"name": *"\([^"]*\.json\)".*/\1/p')
-    echo "README.md index.json $names"
-  fi
+  # A 404 tells that the commit has no vectors. Each other failure stops the script.
+  code=$(curl -sSL --retry 3 -o "$2/index.json" -w '%{http_code}' "$raw/$1/api/vectors/index.json") ||
+    die "cannot download api/vectors/index.json of $1"
+  case "$code" in
+    200)
+      names=$(tr ',{' '\n\n' < "$2/index.json" | sed -n 's/.*"name": *"\([^"]*\.json\)".*/\1/p')
+      echo "README.md index.json $names"
+      ;;
+    404) rm -f "$2/index.json" ;;
+    *) die "api/vectors/index.json of $1 gave the HTTP status $code" ;;
+  esac
 }
 
 # Downloads the contract of a commit into a folder.
