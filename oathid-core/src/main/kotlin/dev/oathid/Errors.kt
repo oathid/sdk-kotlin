@@ -151,6 +151,9 @@ public object ClientErrorCodes {
     /** The `state` of a result is not the `state` of the request. */
     public const val STATE_MISMATCH: String = "state_mismatch"
 
+    /** The `iss` of a redirect of the browser sign-in is not the issuer (RFC 9207). */
+    public const val ISSUER_MISMATCH: String = "issuer_mismatch"
+
     /** The ID token is not valid: `iss`, `aud`, `exp` or `nonce`. */
     public const val ID_TOKEN_INVALID: String = "id_token_invalid"
 

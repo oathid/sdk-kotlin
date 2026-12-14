@@ -12,6 +12,7 @@ serialization = "1.13.0"
 okhttp = "5.4.0"
 credentials = "1.6.0"
 browser = "1.10.0"
+activity = "1.13.0"
 testng = "7.12.0"
 
 [libraries]
@@ -22,6 +23,7 @@ okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
+androidx-activity = { module = "androidx.activity:activity", version.ref = "activity" }
 kotlin-test-testng = { module = "org.jetbrains.kotlin:kotlin-test-testng", version.ref = "kotlin" }
 testng = { module = "org.testng:testng", version.ref = "testng" }
 

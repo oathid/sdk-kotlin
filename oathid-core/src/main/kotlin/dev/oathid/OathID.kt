@@ -18,6 +18,8 @@ public class OathID private constructor(
     public val flows: FlowClient,
     /** The session: the tokens, the refresh, the session endpoints and the sign-out. */
     public val session: SessionManager,
+    /** The sign-in through the authorize endpoint in the system browser (RFC 8252). */
+    public val browser: BrowserSignIn,
 ) {
     /** Makes an [OathID] instance. */
     public class Builder(private val config: OathIDConfig) {
@@ -60,7 +62,7 @@ public class OathID private constructor(
             flows.onAuthorizationCode = { active, result ->
                 session.exchangeCode(result.code, active.codeVerifier, active.redirectUri, active.nonce, active.scope)
             }
-            return OathID(config, flows, session)
+            return OathID(config, flows, session, BrowserSignIn(config, store, session, locales))
         }
     }
 

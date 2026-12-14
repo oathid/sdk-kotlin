@@ -35,4 +35,5 @@ dependencies {
     api(project(":oathid-core"))
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.browser)
+    implementation(libs.androidx.activity)
 }
