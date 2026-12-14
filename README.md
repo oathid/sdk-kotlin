@@ -15,8 +15,8 @@ or a more recent version. An app uses it to sign in persons with its own screens
 
 The SDK contains no UI. The app shows its own screens for the nodes of each step.
 
-> **Status:** developer preview. The SDK is in development, and it has no release at
-> this time. The first release is 0.1.0.
+> **Status:** developer preview. A 0.x release can change the API in a minor version.
+> Read CHANGELOG.md before you update.
 
 ## Artifacts
 
@@ -35,9 +35,9 @@ The SDK contains no UI. The app shows its own screens for the nodes of each step
 
 ## Quickstart
 
-1. Add the dependency. The artifacts are in GitHub Packages
-   (`https://maven.pkg.github.com/oathid/sdk-kotlin`) and in the GitHub releases. Maven
-   Central follows when its account exists.
+1. Add the dependency. The artifacts are in Maven Central (`mavenCentral()`), in GitHub
+   Packages (`https://maven.pkg.github.com/oathid/sdk-kotlin`) and in the GitHub
+   releases.
 
    ```kotlin
    dependencies {
