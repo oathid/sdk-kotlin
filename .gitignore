@@ -1,7 +1,9 @@
-# Gradle and Kotlin
+# Gradle and Kotlin. Only the build folders of the projects: a source folder can
+# have the name "build".
 .gradle/
 .kotlin/
-build/
+/build/
+/*/build/
 local.properties
 
 # Tools that a person installs in the clone, for example a JDK

@@ -6,7 +6,7 @@ gradlePlugin {
     plugins {
         register("licenseScan") {
             id = "oathid.license-scan"
-            implementationClass = "dev.oathid.build.LicenseScanPlugin"
+            implementationClass = "dev.oathid.gradle.LicenseScanPlugin"
         }
     }
 }
