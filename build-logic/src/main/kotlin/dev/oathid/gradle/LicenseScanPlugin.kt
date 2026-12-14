@@ -126,16 +126,21 @@ abstract class LicenseScanTask : DefaultTask() {
         }
     }
 
-    private fun pom(group: String, module: String, version: String): File? {
+    /* The POM file of a module. A download failure stops the scan with its cause. */
+    private fun pom(group: String, module: String, version: String): File {
         val dependency = project.dependencies.create("$group:$module:$version@pom")
         val configuration = project.configurations.detachedConfiguration(dependency).apply { isTransitive = false }
-        return runCatching { configuration.singleFile }.getOrNull()
+        try {
+            return configuration.singleFile
+        } catch (e: Exception) {
+            throw GradleException("licenseScan: cannot get the POM file of $group:$module:$version. Run the scan again.", e)
+        }
     }
 
     /* The licenses of the POM file, or of the nearest parent POM file with licenses. */
     private fun licensesOf(group: String, module: String, version: String, depth: Int = 0): List<License> {
         if (depth > 8) return emptyList()
-        val file = pom(group, module, version) ?: return emptyList()
+        val file = pom(group, module, version)
         val factory = DocumentBuilderFactory.newInstance().apply {
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
@@ -167,6 +172,14 @@ private fun Element.children(tag: String): List<Element> {
     val nodes = childNodes
     return (0 until nodes.length).map { nodes.item(it) }.filterIsInstance<Element>().filter { it.tagName == tag }
 }
+
+/*
+ * A configuration of tests only: the unit tests and the instrumented tests. The test
+ * fixtures are not test configurations, because a library publishes them.
+ */
+internal fun isTestConfiguration(name: String): Boolean =
+    !name.contains("testFixtures", ignoreCase = true) &&
+        (name.startsWith("test") || name.contains("UnitTest") || name.contains("AndroidTest"))
 
 /* The SPDX ID of a license of a POM file, or null if the scan does not know the license. */
 internal fun normalize(license: License): String? {
@@ -204,7 +217,13 @@ class Policy(private val allowed: Set<String>, private val exceptions: List<Exce
         val license: String,
         val projects: List<String>,
         val testOnly: Boolean,
-    )
+    ) {
+        /* A use is "<project path>:<configuration>". */
+        fun covers(use: String): Boolean {
+            val projectOk = projects.isEmpty() || projects.any { use.startsWith("$it:") }
+            return projectOk && (!testOnly || isTestConfiguration(use.substringAfterLast(':')))
+        }
+    }
 
     /*
      * A POM file with two or more licenses gives a choice of licenses. Thus
@@ -214,13 +233,14 @@ class Policy(private val allowed: Set<String>, private val exceptions: List<Exce
         if (licenses.isEmpty()) return "FAIL: no license"
         if (licenses.any { it != null && it in allowed }) return "ok"
         val module = "${component.group}:${component.module}"
-        for (e in exceptions) {
-            if (e.module != module || (e.version != null && e.version != component.version)) continue
-            if (e.license !in licenses) continue
-            val projectsOk = e.projects.isEmpty() || component.usedBy.all { use -> e.projects.any { use.startsWith("$it:") } }
-            val testOk = !e.testOnly || component.usedBy.all { it.substringAfterLast(':').contains("test", ignoreCase = true) }
-            if (projectsOk && testOk) return "ok (exception)"
-            return "FAIL: the exception for $module does not cover each use"
+        val matching = exceptions.filter {
+            it.module == module && (it.version == null || it.version == component.version) && it.license in licenses
+        }
+        if (matching.isNotEmpty()) {
+            // Each use must have an exception that covers it. Two exceptions can cover different projects.
+            val uncovered = component.usedBy.filter { use -> matching.none { it.covers(use) } }
+            if (uncovered.isEmpty()) return "ok (exception)"
+            return "FAIL: the exceptions for $module do not cover ${uncovered.joinToString(", ")}"
         }
         if (licenses.any { it == null }) return "FAIL: unknown license"
         return "FAIL: ${licenses.joinToString(" OR ")} is not permitted"
