@@ -8,6 +8,10 @@
 //                           passkey authenticator. Never in a release build.
 //   sample                  The sample app of the end-to-end tests. Not
 //                           published.
+//   test-support            Helpers of the end-to-end tests: Mailpit, TOTP and the
+//                           Admin API of the test stack. Not published.
+//   e2e                     The end-to-end tests of oathid-core on the JVM against
+//                           the test stack (test/stack/). Not published.
 
 pluginManagement {
     includeBuild("build-logic")
@@ -44,3 +48,5 @@ include(":oathid-core")
 include(":oathid-android")
 include(":oathid-android-testing")
 include(":sample")
+include(":test-support")
+include(":e2e")
