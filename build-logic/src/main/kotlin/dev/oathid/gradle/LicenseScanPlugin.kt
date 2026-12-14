@@ -68,7 +68,7 @@ abstract class LicenseComponentsTask : DefaultTask() {
             if (!c.isCanBeResolved || !scanned(c.name)) continue
             val result = c.incoming.resolutionResult
             result.allDependencies.filterIsInstance<UnresolvedDependencyResult>().forEach {
-                unresolved += "${project.path}:${c.name}: ${it.attempted.displayName}"
+                unresolved += "${project.path}:${c.name}: ${it.attempted.displayName}: ${it.failure.message}"
             }
             for (component in result.allComponents) {
                 val id = component.id as? ModuleComponentIdentifier ?: continue
