@@ -179,12 +179,14 @@ The SDK gives no text for persons: select your own text from the code.
 ## Verify a release
 
 Each GitHub release has `checksums.txt` with the SHA-256 of each file, and the cosign
-signature `checksums.txt.sig`. `deploy/cosign.pub` is the public key. Download the files
-of the release into one folder, then examine them with
+signature `checksums.txt.sig`. The public key is `deploy/cosign.pub` of this repository.
+Use the key of the repository, not the copy in the release. Download the files of the
+release into one folder. Then go to that folder, and examine the files with
 [cosign](https://github.com/sigstore/cosign):
 
 ```bash
-cosign verify-blob --key deploy/cosign.pub --insecure-ignore-tlog=true \
+curl -fsSLO https://raw.githubusercontent.com/oathid/sdk-kotlin/main/deploy/cosign.pub
+cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
   --signature checksums.txt.sig checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 ```

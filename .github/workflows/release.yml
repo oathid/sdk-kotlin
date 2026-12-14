@@ -49,7 +49,9 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# actions: read for the guard of a manual run (the CI runs of the commit).
 permissions:
+  actions: read
   contents: write
   packages: write
 
