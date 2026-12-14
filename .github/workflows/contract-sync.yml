@@ -99,6 +99,11 @@ jobs:
             echo "A pull request for $branch is open. No new pull request." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # A branch without an open pull request can have commits of a person: keep it.
+          if [ -n "$(git ls-remote --heads origin "refs/heads/$branch")" ]; then
+            echo "::notice::The branch $branch exists, but it has no open pull request. Delete the branch or open its pull request again."
+            exit 0
+          fi
           bot="${SLUG}[bot]"
           id=$(gh api "users/$bot" --jq .id)
           git config user.name "$bot"
@@ -107,7 +112,7 @@ jobs:
           git add -A openapi
           git commit -s -m "build(contract): copy the contract of oathid $TAG" \
             -m "scripts/contract.sh sync $TAG copied api/openapi/ and api/vectors/ of the release $TAG of oathid/oathid."
-          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$branch"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$branch"
           body="The contract sync workflow copied the API contract and the test vectors of the release $TAG of oathid/oathid. If CI fails, the SDK must change for this contract: add the changes to this pull request."
           gh pr create --base main --head "$branch" --title "build(contract): copy the contract of oathid $TAG" --body "$body"
           echo "Opened a pull request for $TAG." | tee -a "$GITHUB_STEP_SUMMARY"
