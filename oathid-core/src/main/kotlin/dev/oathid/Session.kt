@@ -277,6 +277,9 @@ public class SessionManager internal constructor(
         }
     }
 
+    /* The session ended on the server, for example after the deletion of the account. */
+    internal suspend fun forget() = refreshMutex.withLock { clear() }
+
     /* After a 401 of a request with the access token: refresh one time. True if the SDK has new tokens. */
     internal suspend fun refreshAfterUnauthenticated(usedToken: String?): Boolean {
         val tokens = load() ?: return false
