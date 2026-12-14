@@ -1,0 +1,32 @@
+# Dependabot opens pull requests for new versions of the Gradle dependencies,
+# the Gradle plugins and the actions. Each pull request runs the full CI
+# workflow, also the license scan. Commit messages obey Conventional Commits:
+# "build(deps): ..." for the Gradle dependencies, "ci(deps): ..." for the
+# actions. A build or ci commit makes no release (record 0018) and needs no
+# changelog fragment (record 0026). A new version of a library that the
+# artifacts use changes the dependencies of the apps: change the type of the
+# commit to "fix(deps)" before the merge, and add a fragment.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions:
+        patterns: ["*"]
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # From 5.5.0, okhttp-android requires compileSdk 37 in each app that uses
+      # the SDK. Examine it again when the target API of Google Play is 37.
+      - dependency-name: "com.squareup.okhttp3:*"
+        versions: [">= 5.5.0"]

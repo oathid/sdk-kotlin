@@ -1,0 +1,18 @@
+{
+  "description": "License policy of the oathid/sdk-kotlin repository (Maven). Dependencies use only licenses on the CNCF allowlist. The project rule is stricter: Apache-2.0, MIT, BSD and ISC. Each exception has a cause, a scope and a reference. An exception with a version applies to that version only. An exception with a project list applies only to the configurations of these Gradle projects. An exception with test_only applies only to test configurations. './gradlew licenseScan' enforces this file in the hooks and in CI. The scan examines the runtime classpaths of all projects: the published artifacts, the tests and the sample app. It does not examine the build tools (the Gradle plugins, the Kotlin compiler, Android lint and the Android SDK), because no release artifact contains them.",
+  "sources": [
+    "https://github.com/cncf/foundation/blob/main/policies-guidance/allowed-third-party-license-policy.md",
+    "https://github.com/cncf/foundation/blob/main/license-exceptions/CNCF-licensing-exceptions.csv"
+  ],
+  "allowed": [
+    "Apache-2.0",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-2-Clause-FreeBSD",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC"
+  ],
+  "exceptions": []
+}

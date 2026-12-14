@@ -1,0 +1,17 @@
+# Gradle and Kotlin
+.gradle/
+.kotlin/
+build/
+local.properties
+
+# Tools that a person installs in the clone, for example a JDK
+.tools/
+
+# IDE and operating system files
+.idea/
+*.iml
+.DS_Store
+captures/
+
+# Design documents are never tracked in git (record 0012).
+.docs/

@@ -1,0 +1,141 @@
+# CI of oathid/sdk-kotlin (records 0012, 0016 and 0029). One Gradle build at
+# the root, Kotlin 2.5 and JDK 17. All actions have a pinned commit SHA.
+#
+# The job "changes" classifies the change. If each changed file is a Markdown
+# file (*.md) or a file in docs/, the jobs build and licenses skip their
+# Gradle steps. Their checks show "skipped", thus a required check does not
+# stay pending. If the job "changes" fails, these jobs run.
+# The other jobs always run.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Classify the change (docs only or code)
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tests of the CI scripts (change classifier, matrix result)
+        run: |
+          scripts/ci/classify-change_test.sh
+          scripts/ci/matrix-result_test.sh
+      - name: Classify the changed files
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          scripts/ci/classify-change.sh "$EVENT" "$BASE_SHA" "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
+
+  commits:
+    name: Commit messages, DCO and tracked files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conventional Commits and DCO sign-off of each commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: scripts/hooks/check-commit-range.sh "$BASE_SHA" "$HEAD_SHA"
+      - name: Changelog fragments (records 0022 and 0026)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: scripts/release/changelog.sh check "$BASE_SHA" "$HEAD_SHA"
+      - name: Tests of the changelog script
+        run: scripts/release/changelog_test.sh
+      - name: No design documents
+        run: git ls-files -z | xargs -0 scripts/hooks/no-design-docs.sh
+
+  workflows:
+    name: Workflow and script lint (actionlint, shellcheck)
+    needs: commits
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Run shellcheck on the shell scripts
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.12.0 --severity=warning scripts/*/*.sh
+
+  licenses:
+    name: License scan (CNCF allowlist)
+    needs: [commits, changes]
+    # Run the job unless the classifier said "docs only". Thus a failed
+    # classifier runs the scan, and a skipped check never hides a dependency.
+    if: ${{ always() && needs.commits.result == 'success' && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Validates the checksum of gradle/wrapper/gradle-wrapper.jar and keeps
+      # the Gradle caches. Only main writes the cache.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Scan the Maven dependencies against .github/license-policy.json
+        run: ./gradlew licenseScan
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: license-scan
+          path: build/reports/license-scan.tsv
+          retention-days: 14
+
+  build:
+    name: Build, lint and unit tests
+    needs: [commits, changes]
+    # Run the job unless the classifier said "docs only". Thus a failed
+    # classifier runs the build, and a skipped check never hides untested code.
+    if: ${{ always() && needs.commits.result == 'success' && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: "Build: compile, unit tests, Android lint, the AAR files and the sample APK"
+        run: ./gradlew build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: build-reports
+          path: |
+            */build/reports/
+            */build/test-results/
+          retention-days: 14

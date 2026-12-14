@@ -1,0 +1,31 @@
+# Versions of the build tools and the dependencies of oathid/sdk-kotlin.
+# Each library has a license on the project list: Apache-2.0, MIT, BSD or ISC
+# (.github/license-policy.json). "./gradlew licenseScan" enforces it.
+
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+coroutines = "1.11.0"
+serialization = "1.13.0"
+# 5.4.0 is the last OkHttp version that lets apps compile against API 36. From
+# 5.5.0, okhttp-android requires compileSdk 37 in each app that uses the SDK.
+okhttp = "5.4.0"
+credentials = "1.6.0"
+browser = "1.10.0"
+testng = "7.12.0"
+
+[libraries]
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
+kotlin-test-testng = { module = "org.jetbrains.kotlin:kotlin-test-testng", version.ref = "kotlin" }
+testng = { module = "org.testng:testng", version.ref = "testng" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
