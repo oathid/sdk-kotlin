@@ -30,3 +30,8 @@ updates:
       # the SDK. Examine it again when the target API of Google Play is 37.
       - dependency-name: "com.squareup.okhttp3:*"
         versions: [">= 5.5.0"]
+      # The artifacts must stay readable for Kotlin 2.2 (the Kotlin of the Android Gradle
+      # plugin 9): the libraries need the Kotlin 2.3 standard library or an earlier one.
+      # The job "Gate: quickstart on a clean runner" proves it.
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-*"
+        versions: [">= 1.12.0"]

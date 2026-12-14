@@ -34,7 +34,7 @@ import kotlin.test.fail
  * new person. The passkey ceremonies use the software authenticator (decision D-9).
  */
 class E2eTest {
-    private val stack = TestStack()
+    private val stack = TestStack().apply { relaxRiskPolicy() }
 
     private fun oathid(store: SecureStore = InMemorySecureStore(), passkeys: SoftwarePasskeyAuthenticator? = null): OathID =
         OathID.builder(OathIDConfig(stack.issuer, stack.clientId))
