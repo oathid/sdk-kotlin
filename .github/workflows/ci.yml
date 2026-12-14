@@ -108,7 +108,7 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Scan the Maven dependencies against .github/license-policy.json
-        run: ./gradlew licenseScan
+        run: scripts/ci/gradle.sh licenseScan
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -135,9 +135,9 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: "Contract: the copy in openapi/ agrees with openapi/SOURCE"
-        run: ./gradlew checkContract
+        run: scripts/ci/gradle.sh checkContract
       - name: "Build: compile, unit tests with the contract vectors, Android lint, the AAR files and the sample APK"
-        run: ./gradlew build
+        run: scripts/ci/gradle.sh build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:
@@ -146,6 +146,30 @@ jobs:
             */build/reports/
             */build/test-results/
           retention-days: 14
+
+  quickstart:
+    name: "Gate: quickstart on a clean runner"
+    needs: [commits, changes]
+    if: ${{ always() && needs.commits.result == 'success' && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The quickstart of README.md is the code of test/quickstart/
+        run: scripts/ci/quickstart-check.sh
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      # A clean runner: no Gradle cache, as for a new developer.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - name: Publish the artifacts of the commit to the local Maven repository
+        run: scripts/ci/gradle.sh publishToMavenLocal -Poathid.version=0.0.0-quickstart
+      - name: Build the quickstart app against these artifacts
+        run: scripts/ci/gradle.sh -p test/quickstart assembleDebug -Poathid.version=0.0.0-quickstart
 
   server-versions:
     name: Server releases of the end-to-end tests
@@ -190,7 +214,7 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Compile the end-to-end tests
-        run: ./gradlew :e2e:testClasses
+        run: scripts/ci/gradle.sh :e2e:testClasses
       - name: Wait for the test stack
         run: |
           for _ in $(seq 1 300); do [ -f "$RUNNER_TEMP/stack/status" ] && break; sleep 1; done
@@ -204,7 +228,7 @@ jobs:
           echo "::error::The server is not ready after 60 seconds."
           exit 1
       - name: "E2E: flows, passkeys with the software authenticator, session, step-up"
-        run: ./gradlew :e2e:test -Poathid.e2e=true
+        run: scripts/ci/gradle.sh :e2e:test -Poathid.e2e=true
       - name: Collect the logs of the stack
         if: ${{ !cancelled() }}
         run: docker compose -f test/stack/compose.yaml logs --no-color --timestamps > compose.log 2>&1 || true

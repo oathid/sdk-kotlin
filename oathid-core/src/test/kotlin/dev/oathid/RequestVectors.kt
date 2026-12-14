@@ -23,6 +23,8 @@ internal object RequestVectors {
             val store = InMemorySecureStore()
             val oathid = testOathID(server, store, locales = emptyList())
             val flows = oathid.flows
+            // A request of a settings or step_up flow sends the access token of its session.
+            params.string("access_token")?.let { token -> flows.accessToken = { token } }
             when (val operation = v.string("operation")) {
                 "startFlow" -> {
                     server.enqueue(201, flowJson(flowToken = "dGVzdA"))
@@ -78,7 +80,7 @@ internal object RequestVectors {
         val active = ActiveFlow(
             flowId = params.string("flow_id")!!,
             flowToken = params.string("flow_token")!!,
-            type = "sign_in",
+            type = params.string("flow_type") ?: "sign_in",
             traceId = "4bf92f3577b34da6a3ce929d0e0e4736",
             codeVerifier = null,
             state = null,

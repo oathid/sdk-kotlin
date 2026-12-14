@@ -333,4 +333,20 @@ class SessionTest {
         OathIDConfig("https://login.example.com/", "cli_sample")
         assertFailsWith<IllegalArgumentException> { OathIDConfig("http://login.example.com", "cli_sample") }
     }
+
+    @Test
+    fun `the deletion of the account removes the tokens of the session`() = runBlocking {
+        TestServer().use { server ->
+            val store = InMemorySecureStore()
+            val oathid = testOathID(server, store)
+            seedTokens(store, "b2xk", "cmVmcmVzaC0w", expiresAt = System.currentTimeMillis() / 1000 + 900)
+            server.enqueue(201, flowJson(step = "delete_account", flowToken = "dG9rZW4"))
+            val flow = oathid.flows.start(FlowType.SETTINGS)
+            server.enqueue(200, flowJson(step = null, state = "completed", result = """{"type":"signed_out","redirect_to":null}"""))
+            val done = oathid.flows.submit(flow, mapOf("confirm" to true, "action" to "delete"))
+            assertTrue(done.result is FlowResult.SignedOut)
+            assertFalse(oathid.session.isSignedIn())
+            assertNull(store.read(SessionManager.TOKENS_KEY))
+        }
+    }
 }
