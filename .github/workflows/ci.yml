@@ -362,3 +362,16 @@ jobs:
           RESULT: ${{ needs.e2e-android.result }}
           CODE: ${{ needs.changes.outputs.code }}
         run: scripts/ci/matrix-result.sh "$RESULT" "$CODE"
+
+  # The release (records 0018, 0022 and 0026): only on a push to main, and only after
+  # all other jobs passed. .github/workflows/release.yml tells the steps. A commit with
+  # no feat, fix, perf or breaking change since the last tag gives no release.
+  release:
+    name: Release
+    needs: [workflows, licenses, build, quickstart, e2e-core-result, e2e-android-result]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
