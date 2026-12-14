@@ -114,7 +114,7 @@ class SessionTest {
     }
 
     @Test
-    fun `a store that cannot write the new tokens gives no access token`() = runBlocking {
+    fun `a store that cannot write the new tokens gives no access token`(): Unit = runBlocking {
         TestServer().use { server ->
             val inner = InMemorySecureStore()
             val store = object : SecureStore by inner {

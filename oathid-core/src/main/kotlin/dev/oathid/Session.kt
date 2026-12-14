@@ -404,3 +404,13 @@ internal fun decodeJwtPayload(jwt: String): JsonObject? {
     if (parts.size != 3) return null
     return runCatching { parseObject(String(Base64Url.decode(parts[1]), Charsets.UTF_8)) }.getOrNull()
 }
+
+/** Reads the claims of a JWT, for example the `acr` of an access token. */
+public object Jwt {
+    /**
+     * The claims of the JWT, or null if the text is not a JWT. The function does not
+     * validate the signature: use it only for a token that the SDK got from the server.
+     */
+    @JvmStatic
+    public fun claims(jwt: String): JsonObject? = decodeJwtPayload(jwt)
+}
