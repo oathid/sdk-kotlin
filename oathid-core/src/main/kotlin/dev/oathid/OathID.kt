@@ -26,6 +26,7 @@ public class OathID private constructor(
         private var locales: () -> List<String> = { listOf(Locale.getDefault().toLanguageTag()) }
         private var logger: OathIDLogger = OathIDLogger.NONE
         private var clock: () -> Long = System::currentTimeMillis
+        private var passkeys: PasskeyAuthenticator? = null
 
         /** The secure store of the tokens and of the active flow. The default keeps them in memory only. */
         public fun store(store: SecureStore): Builder = apply { this.store = store }
@@ -40,6 +41,9 @@ public class OathID private constructor(
          */
         public fun locales(locales: () -> List<String>): Builder = apply { this.locales = locales }
 
+        /** The authenticator of [FlowClient.submitPasskey]. `oathid-android` sets Credential Manager. */
+        public fun passkeys(authenticator: PasskeyAuthenticator): Builder = apply { this.passkeys = authenticator }
+
         /** The log of the SDK. The default writes nothing. */
         public fun logger(logger: OathIDLogger): Builder = apply { this.logger = logger }
 
@@ -50,6 +54,7 @@ public class OathID private constructor(
             val http = Http(httpClient ?: OkHttpClient(), config.issuer, locales, logger)
             val session = SessionManager(config, http, store, clock)
             val flows = FlowClient(config, http, store, locales)
+            flows.passkeys = passkeys
             flows.accessToken = { session.accessTokenOrNull() }
             flows.onUnauthenticated = { used -> session.refreshAfterUnauthenticated(used) }
             flows.onAuthorizationCode = { active, result ->

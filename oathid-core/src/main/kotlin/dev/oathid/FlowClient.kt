@@ -170,6 +170,30 @@ public class FlowClient internal constructor(
         if (next.isFinished) finish(active, next) else next
     }
 
+    /*
+     * The authenticator of submitPasskey without an authenticator argument. The builder
+     * sets it (OathID.Builder.passkeys).
+     */
+    internal var passkeys: PasskeyAuthenticator? = null
+
+    /**
+     * Does the ceremony of a passkey node, and submits its credential as the value of the
+     * node. The person can cancel the ceremony: then [PasskeyException] with the code
+     * [PasskeyErrorCodes.CANCELLED], and the flow stays at its step.
+     */
+    @JvmOverloads
+    public suspend fun submitPasskey(flow: Flow, node: Node.Passkey, authenticator: PasskeyAuthenticator? = null): Flow {
+        val passkeys = authenticator ?: this.passkeys ?: throw PasskeyException(PasskeyErrorCodes.UNSUPPORTED)
+        val options = node.options.toString()
+        val credential = when (node.ceremony) {
+            PasskeyCeremony.CREATE -> passkeys.create(options)
+            PasskeyCeremony.GET -> passkeys.get(options)
+            else -> throw PasskeyException(PasskeyErrorCodes.UNSUPPORTED)
+        }
+        val value = parseObject(credential) ?: throw PasskeyException(PasskeyErrorCodes.FAILED)
+        return submit(flow, JsonObject(mapOf(node.name to value)))
+    }
+
     /** Cancels the active flow and forgets it. Without an active flow, the function does nothing. */
     public suspend fun cancel(): Unit = mutex.withLock {
         val active = readActive() ?: return@withLock

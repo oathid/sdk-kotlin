@@ -100,8 +100,36 @@ class ContractVectorTest {
                     assertEquals(b.string("bytes"), hex(Base64Url.decode(value.content)), b.string("pointer"))
                 }
             }
-            // The JSON form of the credentials: oathid-android-testing (the software authenticator) does this test.
-            "registration", "assertion" -> Unit
+            "registration", "assertion" -> {
+                val bytes = v.objects("binary").associate { it.string("pointer")!! to hex(it.string("bytes")!!) }
+                val expected = v.obj("json")!!
+                val built = if (v.string("kind") == "registration") {
+                    PasskeyCredentials.registration(
+                        rawId = bytes.getValue("/rawId"),
+                        clientDataJson = bytes.getValue("/response/clientDataJSON"),
+                        attestationObject = bytes.getValue("/response/attestationObject"),
+                        transports = expected.obj("response")!!.strings("transports"),
+                        authenticatorAttachment = expected.string("authenticatorAttachment"),
+                    )
+                } else {
+                    PasskeyCredentials.assertion(
+                        rawId = bytes.getValue("/rawId"),
+                        clientDataJson = bytes.getValue("/response/clientDataJSON"),
+                        authenticatorData = bytes.getValue("/response/authenticatorData"),
+                        signature = bytes.getValue("/response/signature"),
+                        userHandle = bytes["/response/userHandle"],
+                        authenticatorAttachment = expected.string("authenticatorAttachment"),
+                    )
+                }
+                // Each member of the vector must have the same value. The SDK can add members.
+                fun compare(e: JsonObject, a: JsonObject, at: String) {
+                    for ((k, value) in e) {
+                        if (value is JsonObject) compare(value, a[k] as? JsonObject ?: error("no $at/$k"), "$at/$k")
+                        else assertEquals(value, a[k], "$at/$k")
+                    }
+                }
+                compare(expected, built, "")
+            }
             else -> error("unknown kind ${v.string("kind")}")
         }
     }
