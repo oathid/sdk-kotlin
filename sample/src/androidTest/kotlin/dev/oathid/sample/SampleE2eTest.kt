@@ -24,6 +24,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.security.KeyStore
@@ -45,7 +46,19 @@ class SampleE2eTest {
             if (passkeys != null) passkeys(passkeys)
         }
 
-    private fun newStore(): String = "e2e-" + System.nanoTime()
+    private val stores = mutableListOf<String>()
+
+    private fun newStore(): String = ("e2e-" + System.nanoTime()).also { stores += it }
+
+    /* Removes the stores and the Keystore keys of the test from the device. */
+    @After
+    fun removeStores() {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        for (name in stores) {
+            context.deleteSharedPreferences(name)
+            if (keyStore.containsAlias("$name.key")) keyStore.deleteEntry("$name.key")
+        }
+    }
 
     private suspend fun complete(oathid: OathID, start: Flow, email: String, inbox: Inbox, usePasskey: Boolean = false): Flow {
         var flow = start

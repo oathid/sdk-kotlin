@@ -113,12 +113,20 @@ class MainActivity : ComponentActivity() {
                     node.values.forEach { value -> content.addView(TextView(this).apply { text = value; setTextIsSelectable(true) }) }
                 }
                 is Node.Image -> {
-                    val bytes = Base64.decode(node.src.substringAfter("base64,"), Base64.DEFAULT)
-                    content.addView(ImageView(this).apply {
-                        tag = node.name
-                        contentDescription = node.label?.text
-                        setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
-                    })
+                    // OathID sends a data URL. Another form shows the text alternative only.
+                    val bitmap = runCatching {
+                        val bytes = Base64.decode(node.src.substringAfter("base64,"), Base64.DEFAULT)
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    }.getOrNull()
+                    if (bitmap != null) {
+                        content.addView(ImageView(this).apply {
+                            tag = node.name
+                            contentDescription = node.label?.text
+                            setImageBitmap(bitmap)
+                        })
+                    } else {
+                        content.addView(TextView(this).apply { tag = node.name; text = node.label?.text })
+                    }
                     node.value?.let { value -> content.addView(TextView(this).apply { tag = "${node.name}.value"; text = value }) }
                 }
                 is Node.Unknown -> Unit // A node type that the app does not know: ignore it.
