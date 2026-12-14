@@ -8,6 +8,19 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.jvm)
     `java-library`
+    alias(libs.plugins.dokka)
+    alias(libs.plugins.maven.publish)
+}
+
+description = "Test helpers of the OathID SDK for Android apps, for example a software passkey authenticator. Only for tests."
+
+mavenPublishing {
+    configure(
+        com.vanniktech.maven.publish.KotlinJvm(
+            javadocJar = com.vanniktech.maven.publish.JavadocJar.Dokka("dokkaGeneratePublicationHtml"),
+            sourcesJar = com.vanniktech.maven.publish.SourcesJar.Sources(),
+        ),
+    )
 }
 
 java {

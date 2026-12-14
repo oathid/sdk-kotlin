@@ -6,6 +6,20 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.dokka)
+    alias(libs.plugins.maven.publish)
+}
+
+description = "The OathID SDK for Android: the Keystore store, passkeys through Credential Manager and the browser sign-in."
+
+mavenPublishing {
+    configure(
+        com.vanniktech.maven.publish.AndroidSingleVariantLibrary(
+            javadocJar = com.vanniktech.maven.publish.JavadocJar.Dokka("dokkaGeneratePublicationHtml"),
+            sourcesJar = com.vanniktech.maven.publish.SourcesJar.Sources(),
+            variant = "release",
+        ),
+    )
 }
 
 android {

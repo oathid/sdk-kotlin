@@ -6,6 +6,19 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.jvm)
     `java-library`
+    alias(libs.plugins.dokka)
+    alias(libs.plugins.maven.publish)
+}
+
+description = "The OathID SDK for Kotlin on the JVM: the flow client, the session logic and the errors."
+
+mavenPublishing {
+    configure(
+        com.vanniktech.maven.publish.KotlinJvm(
+            javadocJar = com.vanniktech.maven.publish.JavadocJar.Dokka("dokkaGeneratePublicationHtml"),
+            sourcesJar = com.vanniktech.maven.publish.SourcesJar.Sources(),
+        ),
+    )
 }
 
 java {
