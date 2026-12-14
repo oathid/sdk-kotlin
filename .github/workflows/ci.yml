@@ -108,7 +108,7 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Tests of the license scan (the limits of each exception)
-        run: ./gradlew -p build-logic test
+        run: scripts/ci/gradle.sh -p build-logic test
       - name: Scan the Maven dependencies against .github/license-policy.json
         run: scripts/ci/gradle.sh licenseScan
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -169,9 +169,9 @@ jobs:
         with:
           cache-disabled: true
       - name: Publish the artifacts of the commit to the local Maven repository
-        run: ./gradlew publishToMavenLocal -Poathid.version=0.0.0-quickstart
+        run: scripts/ci/gradle.sh publishToMavenLocal -Poathid.version=0.0.0-quickstart
       - name: Build the quickstart app against these artifacts
-        run: ./gradlew -p test/quickstart assembleDebug -Poathid.version=0.0.0-quickstart
+        run: scripts/ci/gradle.sh -p test/quickstart assembleDebug -Poathid.version=0.0.0-quickstart
 
   server-versions:
     name: Server releases of the end-to-end tests
@@ -300,7 +300,7 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Build the sample app and its instrumented tests
-        run: ./gradlew :sample:assembleDebug :sample:assembleDebugAndroidTest
+        run: scripts/ci/gradle.sh :sample:assembleDebug :sample:assembleDebugAndroidTest
       - name: Wait for the test stack
         run: |
           for _ in $(seq 1 300); do [ -f "$RUNNER_TEMP/stack/status" ] && break; sleep 1; done
@@ -326,7 +326,7 @@ jobs:
             adb reverse tcp:8000 tcp:8000
             adb reverse tcp:8001 tcp:8001
             adb reverse tcp:8025 tcp:8025
-            ./gradlew :sample:connectedDebugAndroidTest
+            scripts/ci/gradle.sh :sample:connectedDebugAndroidTest
       - name: Collect the logs of the stack
         if: ${{ !cancelled() }}
         run: docker compose -f test/stack/compose.yaml logs --no-color --timestamps > compose.log 2>&1 || true
