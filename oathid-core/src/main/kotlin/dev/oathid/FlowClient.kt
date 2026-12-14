@@ -51,6 +51,9 @@ public class FlowClient internal constructor(
      */
     internal var onAuthorizationCode: (suspend (ActiveFlow, FlowResult.AuthorizationCode) -> Unit)? = null
 
+    /* Called when a flow ends with signed_out, for example after the deletion of the account. */
+    internal var onSignedOut: (suspend () -> Unit)? = null
+
     /*
      * Sends a request that needs the session again one time after a 401 response, if this
      * function gives true (the session layer refreshed the tokens).
@@ -220,6 +223,8 @@ public class FlowClient internal constructor(
                 }
                 onAuthorizationCode?.invoke(active, result)
             }
+            // The session ended on the server: the tokens of the store are of no use.
+            if (result is FlowResult.SignedOut) onSignedOut?.invoke()
         } catch (e: NetworkException) {
             // The token request got no response. The flow stays in the store: resume()
             // reads the completed flow and sends the token request again.

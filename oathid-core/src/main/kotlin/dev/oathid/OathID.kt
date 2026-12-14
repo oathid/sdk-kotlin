@@ -59,6 +59,7 @@ public class OathID private constructor(
             flows.passkeys = passkeys
             flows.accessToken = { session.accessTokenOrNull() }
             flows.onUnauthenticated = { used -> session.refreshAfterUnauthenticated(used) }
+            flows.onSignedOut = { session.forget() }
             flows.onAuthorizationCode = { active, result ->
                 session.exchangeCode(result.code, active.codeVerifier, active.redirectUri, active.nonce, active.scope)
             }
