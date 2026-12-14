@@ -133,10 +133,9 @@ public class FlowClient internal constructor(
      */
     public suspend fun resume(): Flow? = mutex.withLock {
         val active = readActive() ?: return@withLock null
-        val response = http.send(
-            http.request("GET", http.url("/v1/flows/${active.flowId}"), null, active.traceId, flowHeaders(active)),
-            active.traceId,
-        )
+        val response = sendFlow(active) { headers ->
+            http.request("GET", http.url("/v1/flows/${active.flowId}"), null, active.traceId, headers)
+        }
         log("flow.read", active.type, null, response)
         val flow = decodeOrForget(response).flow
         if (flow.isFinished) finish(active, flow) else flow
@@ -161,10 +160,9 @@ public class FlowClient internal constructor(
             put("step", step)
             put("values", values)
         }
-        val response = http.send(
-            http.request("POST", http.url("/v1/flows/${active.flowId}/submit"), http.jsonBody(body), active.traceId, flowHeaders(active)),
-            active.traceId,
-        )
+        val response = sendFlow(active) { headers ->
+            http.request("POST", http.url("/v1/flows/${active.flowId}/submit"), http.jsonBody(body), active.traceId, headers)
+        }
         log("flow.submit", active.type, step, response)
         val next = decodeOrForget(response).flow
         if (next.isFinished) finish(active, next) else next
@@ -198,10 +196,9 @@ public class FlowClient internal constructor(
     public suspend fun cancel(): Unit = mutex.withLock {
         val active = readActive() ?: return@withLock
         try {
-            val response = http.send(
-                http.request("DELETE", http.url("/v1/flows/${active.flowId}"), null, active.traceId, flowHeaders(active)),
-                active.traceId,
-            )
+            val response = sendFlow(active) { headers ->
+                http.request("DELETE", http.url("/v1/flows/${active.flowId}"), null, active.traceId, headers)
+            }
             log("flow.cancel", active.type, null, response)
             if (!response.isSuccess && response.status != 404 && response.status != 410) {
                 throw http.error(ErrorSource.FLOW_API, response)
@@ -249,7 +246,19 @@ public class FlowClient internal constructor(
 
     private suspend fun readActive(): ActiveFlow? = store.read(ACTIVE_FLOW_KEY)?.let { ActiveFlow.fromJson(it) }
 
-    private fun flowHeaders(active: ActiveFlow): Map<String, String> = mapOf(FLOW_TOKEN_HEADER to active.flowToken)
+    /*
+     * Sends a request of the active flow with its flow token, as the contract says. The
+     * server releases 0.10 and 0.11 also want the access token of the session for a
+     * submit of a settings or step_up flow, and answer 401 without it. The SDK then
+     * sends the request one time again with the access token.
+     */
+    private suspend fun sendFlow(active: ActiveFlow, build: (Map<String, String>) -> okhttp3.Request): HttpResponse {
+        val headers = mapOf(FLOW_TOKEN_HEADER to active.flowToken)
+        val response = http.send(build(headers), active.traceId)
+        if (response.status != 401 || active.type !in SESSION_FLOWS) return response
+        val token = accessToken?.invoke() ?: return response
+        return http.send(build(headers + ("Authorization" to "Bearer $token")), active.traceId)
+    }
 
     /* Sends a request. A 401 of a request with a session gets one refresh and one more try. */
     private suspend fun sendWithSession(
@@ -277,6 +286,9 @@ public class FlowClient internal constructor(
 
         /* The flow types that end with an authorization code in native mode. */
         val CODE_FLOWS = setOf(FlowType.SIGN_IN, FlowType.REGISTRATION, FlowType.RECOVERY, FlowType.STEP_UP)
+
+        /* The flow types that start with the session. */
+        val SESSION_FLOWS = setOf(FlowType.SETTINGS.value, FlowType.STEP_UP.value)
 
         /* The body of POST /v1/flows in native mode. A null value is not in the body. */
         fun startBody(
