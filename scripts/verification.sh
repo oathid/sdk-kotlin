@@ -8,6 +8,8 @@
 #   scripts/verification.sh update
 #       Writes the two files again from the dependencies of the tasks that CI runs.
 #       Run it after each change of a dependency or a plugin, and commit the result.
+#       A new task of CI that resolves artifacts of its own (for example the
+#       instrumented tests or the publication) must also run here.
 #       It needs the network: it downloads the artifacts, the signatures and the keys.
 #   scripts/verification.sh test
 #       Proves that the verification is on: it changes one checksum, and the build
