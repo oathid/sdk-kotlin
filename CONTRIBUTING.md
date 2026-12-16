@@ -222,8 +222,9 @@ for the people who use the SDK, not as a copy of the commit messages.
   [`changelog.d/README.md`](changelog.d/README.md).
 - The `pre-push` hook and CI run `scripts/release/changelog.sh check`. The check stops
   the push or the build if a fragment is missing or incorrect, or if a change edits a
-  released section of `CHANGELOG.md`. The check examines the result of the merge of the
-  change into `main`.
+  released section of `CHANGELOG.md`. It also stops them if the section
+  `## [Unreleased]` of `CHANGELOG.md` has an entry. The check examines the result of the
+  merge of the change into `main`.
 
 The release workflow moves the fragments to the new version, deletes them, commits
 `docs(changelog): release x.y.z`, and tags that commit. It pushes the commit and the tag
