@@ -81,6 +81,39 @@ change packages/flow/src/index.ts
 main=$(git rev-parse HEAD)
 expect pull_request "$main" "$feature" "code=false" "a pull request that does not contain a later code commit of main"
 
+# A push to main compares with the last release tag. A run with no release (for
+# example, main moved before the release) must not hide a code commit from the
+# next push of docs.
+setup
+git tag v0.1.0
+change packages/flow/src/index.ts
+unreleased=$(git rev-parse HEAD)
+change docs/guide.md
+expect push "$unreleased" HEAD "code=true" "a push of docs after a code commit with no release"
+
+setup
+git tag v0.1.0
+change README.md
+docs=$(git rev-parse HEAD)
+change docs/guide.md
+expect push "$docs" HEAD "code=false" "a push of docs with only docs since the last release"
+
+setup
+git tag v0.1.0
+change packages/flow/src/index.ts
+code=$(git rev-parse HEAD)
+change CHANGELOG.md
+git tag v0.2.0
+expect push "$code" HEAD "code=false" "the changelog commit of a release, which has the tag"
+
+setup
+git tag v0.1.0
+change packages/flow/src/index.ts
+main=$(git rev-parse HEAD)
+git switch -q -c feature
+change docs/guide.md
+expect pull_request "$main" HEAD "code=false" "a pull request keeps the merge-base rule, not the tag"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $cases cases failed."
   exit 1
