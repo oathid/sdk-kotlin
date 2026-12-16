@@ -132,8 +132,8 @@ app in `sample/` shows a screen for each node type.
 `OathIDAndroid.create` uses Credential Manager. For passkeys on Android 9 to 13, add
 `androidx.credentials:credentials-play-services-auth` to the app: the SDK does not add
 it, because Google Play services is not open source. The domain of the tenant must have
-the file `/.well-known/assetlinks.json` for the app. Server release 0.11.0 or a more
-recent version makes it from the field `android_apps` of the client.
+the file `/.well-known/assetlinks.json` for the app. The server makes it from the field
+`android_apps` of the client.
 
 ## Browser sign-in
 

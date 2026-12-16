@@ -254,7 +254,7 @@ public class FlowClient internal constructor(
     /*
      * Sends a request of the active flow with its flow token. A request of an active
      * settings or step_up flow also sends the access token of the session that started
-     * the flow: a flow token alone never changes an account (contract of server 0.11.1).
+     * the flow: a flow token alone never changes an account.
      * After a 401, the SDK refreshes the tokens one time and sends the request again
      * (SDK plan, section 5.5).
      */
