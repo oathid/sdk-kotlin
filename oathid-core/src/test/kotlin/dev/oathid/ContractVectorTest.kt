@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
-import org.testng.SkipException
 import org.testng.annotations.Test
 import java.io.File
 import kotlin.test.assertEquals
@@ -32,13 +31,7 @@ class ContractVectorTest {
 
     private fun vectors(name: String): List<JsonObject> {
         val index = dir?.resolve("index.json")
-        if (index == null || !index.isFile) {
-            val source = System.getProperty("oathid.source")?.let { File(it) }
-            if (source != null && source.isFile && source.readText().contains("\nvectors:")) {
-                fail("openapi/SOURCE names vectors, but ${dir?.path} has no index.json")
-            }
-            throw SkipException("The copy of the contract has no vectors (oathid/oathid#155). Run scripts/contract.sh sync.")
-        }
+        if (index == null || !index.isFile) fail("${dir?.path} has no index.json. Run scripts/contract.sh sync.")
         val format = jsonObject(index.readText()).long("format")
         assertEquals(1L, format, "unknown format of the vectors: the SDK must stop (README.md, \"Versions\")")
         val file = jsonObject(dir.resolve(name).readText())
