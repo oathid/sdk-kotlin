@@ -109,14 +109,17 @@ public class TestStack(
     public fun relaxRiskPolicy() {
         val path = "/admin/v1/tenants/${tenantId()}/risk-policy"
         val get = Request.Builder().url("http://$host:$adminPort$path").header("Authorization", "Bearer $adminKey").build()
-        val (etag, policy) = plain.newCall(get).execute().use { it.header("ETag") to Json.parseToJsonElement(it.body.string()).jsonObject }
+        val (etag, policy) = plain.newCall(get).execute().use {
+            checkNotNull(it.header("ETag")) { "the risk policy gave ${it.code} without an ETag" } to
+                Json.parseToJsonElement(it.body.string()).jsonObject
+        }
         fun high(name: String) = name to JsonObject(
             (policy[name] as JsonObject) + mapOf("delay_threshold" to JsonPrimitive(100_000), "block_threshold" to JsonPrimitive(200_000)),
         )
         val relaxed = JsonObject(policy - "updated_at" + high("ip_velocity") + high("ip_identifiers") + high("identifier_velocity"))
         val put = Request.Builder().url("http://$host:$adminPort$path")
             .header("Authorization", "Bearer $adminKey")
-            .header("If-Match", etag ?: "*")
+            .header("If-Match", etag)
             .put(relaxed.toString().toByteArray().toRequestBody("application/json".toMediaType()))
             .build()
         plain.newCall(put).execute().use { check(it.code in 200..299) { "the risk policy gave ${it.code}: ${it.body.string()}" } }

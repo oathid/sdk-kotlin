@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
-import org.testng.SkipException
 import org.testng.annotations.Test
 import java.io.File
 import kotlin.test.assertEquals
@@ -31,17 +30,12 @@ class ContractVectorTest {
     private val dir: File? = System.getProperty("oathid.vectors")?.let { File(it) }
 
     private fun vectors(name: String): List<JsonObject> {
-        val index = dir?.resolve("index.json")
-        if (index == null || !index.isFile) {
-            val source = System.getProperty("oathid.source")?.let { File(it) }
-            if (source != null && source.isFile && source.readText().contains("\nvectors:")) {
-                fail("openapi/SOURCE names vectors, but ${dir?.path} has no index.json")
-            }
-            throw SkipException("The copy of the contract has no vectors (oathid/oathid#155). Run scripts/contract.sh sync.")
-        }
+        val folder = dir ?: fail("the system property oathid.vectors is not set: run the test with Gradle")
+        val index = folder.resolve("index.json")
+        if (!index.isFile) fail("${folder.path} has no index.json. Run scripts/contract.sh sync.")
         val format = jsonObject(index.readText()).long("format")
         assertEquals(1L, format, "unknown format of the vectors: the SDK must stop (README.md, \"Versions\")")
-        val file = jsonObject(dir.resolve(name).readText())
+        val file = jsonObject(folder.resolve(name).readText())
         assertEquals(1L, file.long("format"), "unknown format of $name")
         val vectors = file.objects("vectors")
         assertTrue(vectors.isNotEmpty(), "$name has no vectors")
