@@ -190,6 +190,8 @@ jobs:
           sparse-checkout: scripts/ci
       - name: The current release of oathid/oathid
         id: versions
+        # bash with pipefail: a failure of the script stops the step, also with tee.
+        shell: bash
         run: scripts/ci/server-versions.sh | tee -a "$GITHUB_OUTPUT"
 
   e2e-core:
