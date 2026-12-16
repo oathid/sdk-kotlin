@@ -38,6 +38,11 @@ The workflow "Contract sync" compares `openapi/SOURCE` with the latest release t
 the new copy. A manual run of the workflow does the same. If CI of that pull request
 fails, add the changes of the SDK to the pull request.
 
+Before release 1.0, the SDK supports only the current server release. The end-to-end
+tests use the server release of the synced contract: the line `tag:` of
+`openapi/SOURCE`. Thus a new server release changes the server of the end-to-end tests
+only in the pull request of the contract sync.
+
 ## Development environment
 
 1. Install JDK 17 and the Android SDK with the platform `android-36`. Set
@@ -222,8 +227,9 @@ for the people who use the SDK, not as a copy of the commit messages.
   [`changelog.d/README.md`](changelog.d/README.md).
 - The `pre-push` hook and CI run `scripts/release/changelog.sh check`. The check stops
   the push or the build if a fragment is missing or incorrect, or if a change edits a
-  released section of `CHANGELOG.md`. The check examines the result of the merge of the
-  change into `main`.
+  released section of `CHANGELOG.md`. It also stops them if the section
+  `## [Unreleased]` of `CHANGELOG.md` has an entry. The check examines the result of the
+  merge of the change into `main`.
 
 The release workflow moves the fragments to the new version, deletes them, commits
 `docs(changelog): release x.y.z`, and tags that commit. It pushes the commit and the tag
