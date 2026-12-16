@@ -14,6 +14,13 @@
 #
 # The script compares the merge base of <base> and <head> with <head>. Thus a
 # pull request does not see the commits of main that it does not contain.
+#
+# For a push, the script compares with the last release tag (v*.*.*) of <head>
+# in place of <base>, if that tag is an ancestor of <base>. A run can end with
+# no release, for example when main moved before the release. Then the next
+# push gets "code=true" if a commit since the tag changed code, also if the push
+# has only docs. Thus CI and the release run for the unreleased commit. The
+# changelog commit of a release has the tag itself: the push rule applies.
 set -eu
 event=${1:?usage: classify-change.sh <event> <base> <head>}
 base=${2:-}
@@ -30,6 +37,13 @@ case "$base" in
 esac
 git cat-file -e "$base^{commit}" 2>/dev/null || code true
 git cat-file -e "$head^{commit}" 2>/dev/null || code true
+
+if [ "$event" = push ]; then
+  tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$head" 2>/dev/null || true)
+  if [ -n "$tag" ] && git merge-base --is-ancestor "$tag" "$base"; then
+    base=$tag
+  fi
+fi
 
 files=$(git diff --name-only "$base...$head")
 [ -n "$files" ] || code true
