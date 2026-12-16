@@ -30,11 +30,12 @@ class ContractVectorTest {
     private val dir: File? = System.getProperty("oathid.vectors")?.let { File(it) }
 
     private fun vectors(name: String): List<JsonObject> {
-        val index = dir?.resolve("index.json")
-        if (index == null || !index.isFile) fail("${dir?.path} has no index.json. Run scripts/contract.sh sync.")
+        val folder = dir ?: fail("the system property oathid.vectors is not set: run the test with Gradle")
+        val index = folder.resolve("index.json")
+        if (!index.isFile) fail("${folder.path} has no index.json. Run scripts/contract.sh sync.")
         val format = jsonObject(index.readText()).long("format")
         assertEquals(1L, format, "unknown format of the vectors: the SDK must stop (README.md, \"Versions\")")
-        val file = jsonObject(dir.resolve(name).readText())
+        val file = jsonObject(folder.resolve(name).readText())
         assertEquals(1L, file.long("format"), "unknown format of $name")
         val vectors = file.objects("vectors")
         assertTrue(vectors.isNotEmpty(), "$name has no vectors")
