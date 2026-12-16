@@ -6,7 +6,7 @@
 #   scripts/contract.sh sync [<tag>]
 #       Copies api/openapi/ and api/vectors/ of the tag into openapi/ and
 #       openapi/vectors/, and writes openapi/SOURCE. The default tag is the
-#       latest release tag. A tag without api/vectors/ removes openapi/vectors/.
+#       latest release tag. A tag without api/vectors/ stops the script.
 #   scripts/contract.sh check
 #       Downloads the files of openapi/SOURCE again, and fails if a file of the
 #       copy is different. Thus nobody changes the copy by hand.
@@ -46,20 +46,13 @@ fetch() {
   curl -fsSL --retry 3 -o "$2" "$raw/$1"
 }
 
-# The vector files of a commit: the names in api/vectors/index.json, or
-# nothing if the commit has no vectors.
+# The vector files of a commit: the names in api/vectors/index.json. A commit
+# without api/vectors/index.json stops the script.
 vector_files() {
-  # A 404 tells that the commit has no vectors. Each other failure stops the script.
-  code=$(curl -sSL --retry 3 -o "$2/index.json" -w '%{http_code}' "$raw/$1/api/vectors/index.json") ||
-    die "cannot download api/vectors/index.json of $1"
-  case "$code" in
-    200)
-      names=$(tr ',{' '\n\n' < "$2/index.json" | sed -n 's/.*"name": *"\([^"]*\.json\)".*/\1/p')
-      echo "README.md index.json $names"
-      ;;
-    404) rm -f "$2/index.json" ;;
-    *) die "api/vectors/index.json of $1 gave the HTTP status $code" ;;
-  esac
+  fetch "$1/api/vectors/index.json" "$2/index.json" || die "cannot download api/vectors/index.json of $1"
+  names=$(tr ',{' '\n\n' < "$2/index.json" | sed -n 's/.*"name": *"\([^"]*\.json\)".*/\1/p')
+  [ -n "$names" ] || die "api/vectors/index.json of $1 has no vector files"
+  echo "README.md index.json $names"
 }
 
 # Downloads the contract of a commit into a folder.
@@ -75,8 +68,6 @@ download() {
     [ "$f" = index.json ] && continue
     fetch "$commit/api/vectors/$f" "$out/vectors/$f" || die "cannot download api/vectors/$f of $commit"
   done
-  [ -n "$vectors" ] || rmdir "$out/vectors"
-  echo "$vectors"
 }
 
 case "${1:-}" in
@@ -89,11 +80,11 @@ case "${1:-}" in
     commit=$(commit_of "$tag")
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    vectors=$(download "$commit" "$tmp")
+    download "$commit" "$tmp"
     rm -rf "$dir"
     mkdir -p "$dir"
     for f in $files; do cp "$tmp/$f" "$dir/$f"; done
-    if [ -n "$vectors" ]; then cp -R "$tmp/vectors" "$dir/vectors"; fi
+    cp -R "$tmp/vectors" "$dir/vectors"
     {
       echo "# The source of the copy of the contract in this folder. Do not change it by hand:"
       echo "# run \"scripts/contract.sh sync\" or \"./gradlew syncContract\"."
@@ -102,9 +93,7 @@ case "${1:-}" in
       echo "commit: $commit"
       echo "path: api/openapi"
       echo "files: $(echo $files | sed 's/ /, /g')"
-      if [ -n "$vectors" ]; then
-        echo "vectors: api/vectors"
-      fi
+      echo "vectors: api/vectors"
     } > "$dir/SOURCE"
     echo "contract.sh: copied the contract of $repo $tag ($commit)."
     ;;
@@ -114,16 +103,14 @@ case "${1:-}" in
     [ -n "$commit" ] || die "openapi/SOURCE has no commit"
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    download "$commit" "$tmp" > /dev/null
+    download "$commit" "$tmp"
     status=0
     for f in $files; do
       cmp -s "$tmp/$f" "$dir/$f" || { echo "contract.sh: openapi/$f is not the file of $commit" >&2; status=1; }
     done
-    if [ -d "$tmp/vectors" ] || [ -d "$dir/vectors" ]; then
-      if ! diff -r "$tmp/vectors" "$dir/vectors" > /dev/null 2>&1; then
-        echo "contract.sh: openapi/vectors/ is not the copy of api/vectors/ of $commit" >&2
-        status=1
-      fi
+    if ! diff -r "$tmp/vectors" "$dir/vectors" > /dev/null 2>&1; then
+      echo "contract.sh: openapi/vectors/ is not the copy of api/vectors/ of $commit" >&2
+      status=1
     fi
     [ "$status" -eq 0 ] && echo "contract.sh: the copy agrees with $repo $commit."
     exit "$status"
