@@ -7,10 +7,13 @@
 # stay pending. If the job "changes" fails, these jobs run.
 # The other jobs always run.
 #
-# The end-to-end jobs run against the current server release only: before release 1.0,
-# the SDK supports only that release. A matrix job that skips reports one check with the
-# name of the job before the expansion. Thus the ruleset requires the summary job
-# "E2E: oathid-core against the server", not the check of the release.
+# The end-to-end jobs run against one server release: the release of the synced contract
+# (the line "tag:" of openapi/SOURCE). Before release 1.0, the SDK supports only the
+# current server release. The pull request of the contract sync changes openapi/SOURCE,
+# thus a new server release changes the server only in that pull request. A matrix job
+# that skips reports one check with the name of the job before the expansion. Thus the
+# necessary check of the ruleset is the summary job "E2E: oathid-core against the
+# server", not the check of the release.
 
 name: CI
 
@@ -179,7 +182,7 @@ jobs:
         run: scripts/ci/gradle.sh -p test/quickstart assembleDebug -Poathid.version=0.0.0-quickstart
 
   server-versions:
-    name: Server releases of the end-to-end tests
+    name: Server release of the end-to-end tests
     runs-on: ubuntu-24.04
     outputs:
       servers: ${{ steps.versions.outputs.servers }}
@@ -187,8 +190,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts/ci
-      - name: The current release of oathid/oathid
+          sparse-checkout: |
+            scripts/ci
+            openapi/SOURCE
+          sparse-checkout-cone-mode: false
+      - name: The server release of the synced contract (openapi/SOURCE)
         id: versions
         # bash with pipefail: a failure of the script stops the step, also with tee.
         shell: bash

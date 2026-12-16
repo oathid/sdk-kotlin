@@ -38,6 +38,11 @@ The workflow "Contract sync" compares `openapi/SOURCE` with the latest release t
 the new copy. A manual run of the workflow does the same. If CI of that pull request
 fails, add the changes of the SDK to the pull request.
 
+Before release 1.0, the SDK supports only the current server release. The end-to-end
+tests use the server release of the synced contract: the line `tag:` of
+`openapi/SOURCE`. Thus a new server release changes the server of the end-to-end tests
+only in the pull request of the contract sync.
+
 ## Development environment
 
 1. Install JDK 17 and the Android SDK with the platform `android-36`. Set
