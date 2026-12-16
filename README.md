@@ -179,20 +179,32 @@ The SDK gives no text for persons: select your own text from the code.
 ## Verify a release
 
 Each GitHub release has `checksums.txt` with the SHA-256 of each file, and the cosign
-signature `checksums.txt.sig`. The public key is `deploy/cosign.pub` of this repository.
-Use the key of the repository, not the copy in the release. Download the files of the
-release into one folder. Then go to that folder, and examine the files with
+signature `checksums.txt.sig`. Cosign also writes the signature to Rekor, the public
+transparency log of Sigstore. `checksums.txt.bundle` has the signature and the proof of
+its log entry. The public key is `deploy/cosign.pub` of this repository. Use the key of
+the repository, not the copy in the release. Download the files of the release into one
+folder. Then go to that folder, and examine the files with
 [cosign](https://github.com/sigstore/cosign):
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/oathid/sdk-kotlin/main/deploy/cosign.pub
-cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
-  --signature checksums.txt.sig checksums.txt
+cosign verify-blob --key cosign.pub --bundle checksums.txt.bundle checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 ```
 
-The signatures are not in the public transparency log. Thus the command works also at a
-site without access to the internet.
+The `verify-blob` command examines the signature with the key, and the log entry with
+the public key of Rekor. Cosign gets the public key of Rekor from the Sigstore TUF
+repository. To read the log entry, get its index with
+`jq .rekorBundle.Payload.logIndex checksums.txt.bundle`. Then open
+`https://search.sigstore.dev/?logIndex=<index>`.
+
+At a site without access to the internet, or for a release without
+`checksums.txt.bundle`, examine the signature with the key only:
+
+```bash
+cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true \
+  --signature checksums.txt.sig checksums.txt
+```
 
 Each file of a release also has a PGP signature (`.asc`), as Maven Central requires. The
 public key is `deploy/release-signing-key.asc`, "OathID Release", with the fingerprint
