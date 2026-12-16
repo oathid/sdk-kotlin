@@ -247,7 +247,7 @@ components:
                   example: crd_01JF6V
                 credential_type:
                   type: string
-                  enum: [passkey, security_key, totp, recovery_codes]
+                  enum: [passkey, security_key, totp, recovery_codes, password, connection]
                 actor:
                   $ref: '#/components/schemas/Actor'
     SessionCreatedEvent:
@@ -319,7 +319,7 @@ components:
                   type: array
                   items:
                     type: string
-                    enum: [passkey, email_code, security_key, totp, recovery_code]
+                    enum: [passkey, email_code, security_key, totp, recovery_code, password, sms_code, magic_link, connection]
                 failure:
                   type: [string, 'null']
                   description: The code of the failure, for example `flow_cancelled` or `rate_limited`.
@@ -339,7 +339,7 @@ components:
                   type: array
                   items:
                     type: string
-                    enum: [ip_velocity, identifier_velocity, ip_identifiers, code_guessing, identity_locked, refresh_token_reuse, totp_guessing, recovery_code_guessing, authorization_code_reuse, code_send_velocity]
+                    enum: [ip_velocity, identifier_velocity, ip_identifiers, code_guessing, identity_locked, refresh_token_reuse, totp_guessing, recovery_code_guessing, authorization_code_reuse, code_send_velocity, password_guessing, password_spraying, sms_code_guessing]
                 operation:
                   type: string
                   enum: [flow_submit, token_refresh, token_code]
