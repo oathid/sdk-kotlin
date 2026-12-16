@@ -7,10 +7,10 @@
 # stay pending. If the job "changes" fails, these jobs run.
 # The other jobs always run.
 #
-# The end-to-end jobs run against the current and the previous server release (SDK plan,
-# section 5.3). A matrix job that skips reports one check with the name of the job
-# before the expansion. Thus the ruleset requires the summary job "E2E: oathid-core
-# against the server", not the checks of each release.
+# The end-to-end jobs run against the current server release only: before release 1.0,
+# the SDK supports only that release. A matrix job that skips reports one check with the
+# name of the job before the expansion. Thus the ruleset requires the summary job
+# "E2E: oathid-core against the server", not the check of the release.
 
 name: CI
 
@@ -188,7 +188,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: scripts/ci
-      - name: The current and the previous release of oathid/oathid
+      - name: The current release of oathid/oathid
         id: versions
         run: scripts/ci/server-versions.sh | tee -a "$GITHUB_OUTPUT"
 
@@ -252,8 +252,8 @@ jobs:
         if: ${{ always() }}
         run: docker compose -f test/stack/compose.yaml down --volumes
 
-  # One check with a stable name for the matrix, for the ruleset. It passes if each
-  # server release passed, or if the matrix skipped on a docs-only change.
+  # One check with a stable name for the matrix, for the ruleset. It passes if the
+  # matrix passed, or if the matrix skipped on a docs-only change.
   e2e-core-result:
     name: "E2E: oathid-core against the server"
     needs: [changes, e2e-core]
