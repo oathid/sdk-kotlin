@@ -80,7 +80,7 @@ public class ReauthenticationRequiredException internal constructor(status: Int,
 }
 
 /** `429 rate_limited`: a rate limit or the risk engine stopped the request. */
-public open class RateLimitedException internal constructor(
+public class RateLimitedException internal constructor(
     code: String,
     status: Int,
     problem: Problem?,
@@ -88,10 +88,6 @@ public open class RateLimitedException internal constructor(
     /** The seconds of the `Retry-After` header, or null. */
     public val retryAfter: Long?,
 ) : ProblemException(code, status, problem, traceId)
-
-/** `429 email_code_locked`: release 0.1 of the server only. A passkey sign-in stays possible. */
-public class EmailCodeLockedException internal constructor(status: Int, problem: Problem?, traceId: String?, retryAfter: Long?) :
-    RateLimitedException("email_code_locked", status, problem, traceId, retryAfter)
 
 /**
  * The session ended: the server refused the refresh token (`invalid_grant`), or an access
@@ -216,7 +212,6 @@ internal fun errorFromResponse(
         code == "step_mismatch" -> StepMismatchException(status, problem, traceId)
         code == "reauthentication_required" -> ReauthenticationRequiredException(status, problem, traceId)
         code == "flow_expired" || (!hasCode && status == 410) -> FlowExpiredException(code, status, problem, traceId)
-        code == "email_code_locked" -> EmailCodeLockedException(status, problem, traceId, retryAfter)
         code == "rate_limited" || (!hasCode && status == 429) -> RateLimitedException(code, status, problem, traceId, retryAfter)
         code == "unauthenticated" -> SessionEndedException(code, status, traceId)
         source == ErrorSource.TOKEN_ENDPOINT && code == "invalid_grant" -> SessionEndedException(code, status, traceId)
