@@ -1,8 +1,8 @@
 # The source of the copy of the contract in this folder. Do not change it by hand:
 # run "scripts/contract.sh sync" or "./gradlew syncContract".
 repository: oathid/oathid
-tag: v0.37.2
-commit: a220268812933b4489ac56cd592d6ea1a5bc4061
+tag: v0.38.0
+commit: 1697ef400a440f2e07b3107d9ccc93d9e9d1e41a
 path: api/openapi
 files: flow.yaml, admin.yaml, hooks.yaml, events.yaml
 vectors: api/vectors
