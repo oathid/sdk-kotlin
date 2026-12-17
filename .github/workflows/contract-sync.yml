@@ -1,8 +1,17 @@
-# Contract sync (SDK plan, section 5.1). Each day, and on a manual run, the
-# workflow compares openapi/SOURCE with the latest release tag of oathid/oathid.
-# If the tag is newer, it copies the contract and the test vectors of that tag
+# Contract sync (SDK plan, section 5.1). After each release of oathid/oathid, its
+# release workflow sends a repository_dispatch of the type oathid-release, and this
+# workflow starts. A daily schedule also starts it, if a dispatch did not arrive:
+# GitHub can start a scheduled workflow late, or not at all. A manual run is also
+# possible. The workflow does not read the payload of the dispatch. It compares
+# openapi/SOURCE with the newest tag vX.Y.Z of oathid/oathid.
+# If the tag is different, it copies the contract and the test vectors of that tag
 # (scripts/contract.sh sync) and opens a pull request. CI of the pull request
 # then shows if the SDK must change.
+#
+# The server can release many times each day. Thus the workflow keeps one contract
+# pull request at a time: while a pull request of a branch contract/sync-* is open, it
+# opens no new pull request. After the merge of that pull request, the next run copies
+# the newest tag. After a close without a merge, also delete its branch.
 #
 # The GitHub App "oathid-contract-sync-app" pushes the branch and opens the pull
 # request, because a pull request of GITHUB_TOKEN starts no CI. The repository
@@ -17,6 +26,8 @@ on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+  repository_dispatch:
+    types: [oathid-release]
 
 permissions:
   contents: read
@@ -96,8 +107,11 @@ jobs:
           TAG: ${{ steps.sync.outputs.tag }}
         run: |
           branch="contract/sync-$TAG"
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
-            echo "A pull request for $branch is open. No new pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+          open=$(gh pr list --state open --limit 100 --json number,headRefName,isCrossRepository \
+            --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("contract/sync-")))][0].number // empty')
+          if [ -n "$open" ]; then
+            echo "::notice::The contract pull request #$open is open. No new pull request until it merges or closes."
+            echo "The contract pull request #$open is open. No new pull request for $TAG." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           # A branch without an open pull request can have commits of a person: keep it.
