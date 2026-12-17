@@ -4,7 +4,8 @@
 # The job "changes" classifies the change. If each changed file is a Markdown
 # file (*.md) or a file in docs/, the jobs build and licenses skip their
 # Gradle steps. Their checks show "skipped", thus a required check does not
-# stay pending. If the job "changes" fails, these jobs run.
+# stay pending. If the job "changes" fails, these jobs run, and the two summary
+# jobs of the end-to-end matrices fail.
 # The other jobs always run.
 #
 # The end-to-end jobs run against one server release: the release of the synced contract
@@ -47,6 +48,9 @@ jobs:
           scripts/ci/matrix-result_test.sh
       - name: Classify the changed files
         id: classify
+        # bash with pipefail: a failure of the script must stop the step, also
+        # through tee.
+        shell: bash
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -261,7 +265,8 @@ jobs:
         run: docker compose -f test/stack/compose.yaml down --volumes
 
   # One check with a stable name for the matrix, for the ruleset. It passes if the
-  # matrix passed, or if the matrix skipped on a docs-only change.
+  # matrix passed, or if the matrix skipped on a docs-only change. It fails if the
+  # job changes failed.
   e2e-core-result:
     name: "E2E: oathid-core against the server"
     needs: [changes, e2e-core]

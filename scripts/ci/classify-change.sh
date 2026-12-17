@@ -10,7 +10,11 @@
 #
 # - the event is workflow_dispatch, or the base is empty or all zeros
 # - git does not know the base (for example after a force push)
-# - the change has no files.
+# - the change has no files
+# - the change has README.md at the root: the job quickstart compares its
+#   quickstart with the project test/quickstart/.
+#
+# A moved file gives two paths: the removed path and the added path.
 #
 # The script compares the merge base of <base> and <head> with <head>. Thus a
 # pull request does not see the commits of main that it does not contain.
@@ -45,9 +49,14 @@ if [ "$event" = push ]; then
   fi
 fi
 
-files=$(git diff --name-only "$base...$head")
+# --no-renames: git diff finds renames by default, and --name-only then gives
+# only the new path. A move of a source file into docs/ must give the two
+# paths, thus the removed path makes the change "code".
+files=$(git diff --name-only --no-renames "$base...$head")
 [ -n "$files" ] || code true
 
+# README.md at the root is code: scripts/ci/quickstart-check.sh reads it.
+printf '%s\n' "$files" | grep -qxF README.md && code true
 # A file that is not Markdown and not in docs/ makes the change "code".
 other=$(printf '%s\n' "$files" | grep -v -E '(\.md$|^docs/)' || true)
 [ -n "$other" ] && code true
