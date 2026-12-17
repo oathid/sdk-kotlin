@@ -111,11 +111,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      # Validates the checksum of gradle/wrapper/gradle-wrapper.jar and keeps
-      # the Gradle caches. Only main writes the cache.
+      # Validates the checksum of gradle/wrapper/gradle-wrapper.jar. Reads the
+      # Gradle cache of the job "build", the only job that writes it.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: true
       - name: Tests of the license scan (the limits of each exception)
         run: scripts/ci/gradle.sh :build-logic:test
       - name: Scan the Maven dependencies against .github/license-policy.json
@@ -145,6 +145,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # The only job that writes the Gradle cache, and only on main. The jobs
+      # licenses, e2e-core and e2e-android read it: a job with no entry of its
+      # own job id restores the newest entry of the same runner OS, thus the
+      # entry of this job. One writer keeps the cache below the limit of 10 GB.
+      # Before, each job and each matrix value wrote its own entries. Entries of
+      # the job ids licenses, e2e-core and e2e-android from before this change
+      # come first in the restore order: delete them, else these jobs restore
+      # them on each run.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
@@ -152,6 +160,21 @@ jobs:
         run: scripts/ci/gradle.sh checkContract
       - name: "Build: compile, unit tests with the contract vectors, Android lint, the AAR files and the sample APK"
         run: scripts/ci/gradle.sh build
+      # Only on main, for the cache: the dependencies and the transforms of the
+      # jobs that read the cache. :build-logic:test and licenseScan are the
+      # tasks of the job licenses. :sample:assembleDebugAndroidTest builds the
+      # instrumented tests of the sample app (job e2e-android, before the
+      # emulator starts). The task build above compiles the end-to-end tests
+      # (job e2e-core). Limits: the test platform of the connected Android tests
+      # resolves only when those tests run, thus the job e2e-android downloads
+      # it. A main run after a change of the dependencies, and a pull request
+      # with such a change, also download, because the readers start before
+      # this job saves. A failure here does not stop the job: the readers
+      # download a missing dependency themselves.
+      - name: "Cache: resolve the dependencies of the jobs that read the cache"
+        if: ${{ github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        run: scripts/ci/gradle.sh :build-logic:test licenseScan :sample:assembleDebugAndroidTest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:
@@ -229,9 +252,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Reads the Gradle cache of the job "build", the only job that writes it.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: true
       - name: Compile the end-to-end tests
         run: scripts/ci/gradle.sh :e2e:testClasses
       - name: Wait for the test stack
@@ -314,9 +338,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Reads the Gradle cache of the job "build", the only job that writes it.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: true
       - name: Build the sample app and its instrumented tests
         run: scripts/ci/gradle.sh :sample:assembleDebug :sample:assembleDebugAndroidTest
       - name: Wait for the test stack
